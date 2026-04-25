@@ -1,0 +1,76 @@
+version: "0.1.0"
+server:
+  port: 8080
+  prefix: /api
+  cors:
+    enabled: true
+    origins:
+      - "http://localhost:3000"
+      - "http://localhost:5173"
+  latency:
+    min: 50
+    max: 200
+auth:
+  enabled: true
+  header: Authorization
+  scheme: Bearer
+  tokens:
+    - value: admin-secret-token
+      label: admin
+    - value: readonly-secret-token
+      label: readonly
+endpoints:
+  - id: get-users
+    path: /users
+    method: GET
+    description: List all users
+    cases:
+      - id: admin-users
+        name: Admin user list
+        priority: 1
+        match:
+          auth: admin
+          query:
+            role: admin
+        response:
+          status: 200
+          headers:
+            Content-Type: application/json
+          body:
+            users:
+              - id: 1
+                name: Alice
+                role: admin
+              - id: 2
+                name: Bob
+                role: admin
+      - id: catch-all-users
+        name: Catch-all
+        priority: 99
+        match: {}
+        response:
+          status: 401
+          headers:
+            Content-Type: application/json
+          body:
+            error: unauthorized
+  - id: create-user
+    path: /users
+    method: POST
+    description: Create a new user
+    cases:
+      - id: admin-create
+        name: Admin create user
+        priority: 1
+        match:
+          auth: admin
+          body:
+            '$.role': "admin"
+        response:
+          status: 201
+          headers:
+            Content-Type: application/json
+          body:
+            id: 3
+            name: Charlie
+            role: admin

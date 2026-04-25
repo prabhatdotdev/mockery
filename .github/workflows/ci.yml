@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: node-${{ hashFiles('web/package-lock.json') }}
+
+      - name: Install JS deps
+        run: cd web && npm ci
+
+      - name: Build frontend
+        run: cd web && npm run build
+
+      - name: Copy frontend assets
+        run: |
+          rm -rf internal/web/dist
+          mkdir -p internal/web/dist
+          cp -r web/dist/* internal/web/dist/
+
+      - name: Build Go
+        run: go build ./...
+
+      - name: Test
+        run: go test ./... -v -timeout 30s
