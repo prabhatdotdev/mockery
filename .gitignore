@@ -13,8 +13,6 @@ internal/web/dist/*
 
 # Root-level node (Playwright, etc.)
 node_modules/
-package-lock.json
-package.json
 
 # OS
 .DS_Store
