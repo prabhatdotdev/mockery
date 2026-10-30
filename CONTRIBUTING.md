@@ -16,8 +16,8 @@ Thanks for your interest in contributing! This document covers how to report iss
 
 ### Prerequisites
 
-- Go 1.26+
-- Node.js 22+
+- Go 1.26.2+
+- Node.js 22 (22.13.0+) or 24+, with npm
 - Make
 
 ### Clone and build
@@ -34,17 +34,30 @@ This compiles the frontend and builds the Go binary to `bin/mockery`.
 ### Run in development
 
 ```bash
-# Frontend only (hot reload)
-cd web && npm run dev
+# Backend and management API (restart after Go changes)
+go run ./cmd/mockery ui --no-open
 
-# Backend only (reload on Go changes)
-go run ./cmd/mockery ui
+# Frontend with hot reload, in a separate terminal
+npm --prefix web run dev
 
 # Full build and run UI
 make build && ./bin/mockery ui
 ```
 
+Open `http://localhost:5173` for frontend development. Vite proxies API calls to the management listener on port 4000.
+
 ### Run tests
+
+Install Chromium once, then run the complete acceptance checklist from the repository root:
+
+```bash
+(cd web && npx playwright install --with-deps chromium)
+make test
+```
+
+This runs frontend lint, store/API regression tests, Go race tests, and production browser checks. CI and release tags use the same checklist. See [docs/acceptance.md](docs/acceptance.md) for the tested flows and failure evidence.
+
+For focused checks:
 
 ```bash
 # Go tests
@@ -56,11 +69,20 @@ npm --prefix web run lint
 npm --prefix web test
 ```
 
+### Update screenshots
+
+```bash
+npm ci
+make screenshots
+```
+
+The capture script builds the current app, uses disposable configuration and isolated ports, and updates `docs/screenshots/`. It shuts down its browsers and servers on completion.
+
 ## Pull Request Process
 
 1. Fork the repository and create a feature branch from `main`.
 2. Make your changes.
-3. Ensure the Go race tests and frontend build, lint, and regression tests above pass.
+3. Ensure `make test` passes.
 4. Update documentation if your change affects usage or behavior.
 5. Open a pull request against `main`.
 6. CI must pass before merge.

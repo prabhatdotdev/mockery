@@ -1,22 +1,15 @@
 {
   "name": "mockery",
   "version": "1.0.0",
-  "description": "A lightweight mock REST server for frontend devs and API designers. Define endpoints, match rules, and responses in YAML or via the built-in browser UI. Single binary. No dependencies.",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
+  "private": true,
+  "description": "Development and screenshot tooling for mockery.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "make test",
+    "screenshots": "node scripts/screenshot.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
     "playwright": "^1.59.1"
-  },
-  "dependencies": {
-    "pngjs": "^7.0.0"
   }
 }
