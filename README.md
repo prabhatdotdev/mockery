@@ -53,7 +53,7 @@ chmod +x mockery
 
 ```bash
 ./mockery --version
-# mockery version v0.1.0
+# mockery version v0.2.0
 ```
 
 To compile locally, follow [Building from Source](#building-from-source). The frontend must be built before it can be embedded in the Go binary.

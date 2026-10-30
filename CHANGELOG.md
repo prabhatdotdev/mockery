@@ -7,6 +7,53 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Planned
+
+- Drag to reorder cases by priority
+- Response templating (echo request fields)
+- Request logging panel enhancements
+- Homebrew formula
+- GoReleaser integration
+
+---
+
+## [0.2.0] - 2026-10-30
+
+### Added
+
+- Example project, helpful empty states, and copyable requests for a first successful mock response.
+- Distinct Saving, Saved, Save failed, and Restart required feedback, with retry actions that preserve edits.
+- Repeatable `make test` acceptance checklist covering frontend lint, store/API regression tests, Go race tests, and production browser flows.
+- Browser checks for settings navigation, editing, save recovery, validation, restarting, keyboard navigation, contrast, and layouts at laptop, desktop, wide desktop, and mobile sizes.
+- Browser failure screenshots, traces, and HTML reports uploaded by CI.
+
+### Changed
+
+- Redesigned the API workspace with graphite navigation, a white editing area, and a tabbed case editor.
+- Improved keyboard navigation, visible focus, focus restoration, readable contrast, and responsive layouts.
+- Validation messages identify the endpoint, case, or field and explain how to correct the value; invalid JSON remains editable until corrected.
+- Release builds and publishing now require the shared acceptance workflow to pass. RC, alpha, beta, and other prerelease tags publish as prereleases; build metadata does not change classification.
+- Source builds report `v0.2.0` by default; release builds continue to use the version injected from their tag.
+- Installation and contributor instructions now include frontend dependencies, embedded asset builds, and regression checks.
+
+### Fixed
+
+- Serialized autosaves preserve newer edits and support retrying failed saves, imports, and endpoint actions.
+- Running servers retain an isolated configuration snapshot until restart; rejected saves block activation and status reports the active port and pending changes accurately.
+- Configuration updates validate atomically, and listener startup and serving failures are reported correctly.
+- Disabling authentication ignores token rules while preserving query, header, and body matching; restarting applies the toggle and reenabling authentication restores token checks.
+- Stopping a server closes its bound listener even when the serving goroutine has not started.
+- Body matching examples use GJSON paths while retaining compatibility with legacy `$.` prefixes.
+
+### Security
+
+- Bound the management listener to loopback and added Host and browser-origin checks while preserving local CLI and Vite development access.
+- Redact Authorization, Proxy-Authorization, Cookie, and the configured authentication header before storing request logs, including failed matches and disabled authentication. `/api/logs` returns the sanitized values.
+
+---
+
 ## [0.1.0] - 2026-04-25
 
 ### Added
@@ -49,18 +96,6 @@ Infra:
 
 ---
 
-## [Unreleased]
-
-### Planned
-- Drag to reorder cases by priority
-- Toast notifications on save/error
-- Response templating (echo request fields)
-- Request logging panel enhancements
-- Homebrew formula
-- GoReleaser integration
-- Playwright automated screenshots
-
----
-
+[Unreleased]: https://github.com/prabhatdotdev/mockery/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/prabhatdotdev/mockery/releases/tag/v0.2.0
 [0.1.0]: https://github.com/prabhatdotdev/mockery/releases/tag/v0.1.0
-[Unreleased]: https://github.com/prabhatdotdev/mockery/compare/v0.1.0...HEAD
