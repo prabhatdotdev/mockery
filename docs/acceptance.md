@@ -1,0 +1,31 @@
+# Acceptance checklist
+
+From the repository root, install the frontend dependencies and Chromium once:
+
+```bash
+npm --prefix web ci
+cd web && npx playwright install --with-deps chromium && cd ..
+```
+
+Run the complete checklist with:
+
+```bash
+make test
+```
+
+This runs frontend lint, the store/API regression tests, the Go race tests, a fresh production build, and the browser checks below. CI runs the same command. To run only browser checks, use `npm --prefix web run test:e2e`; it also builds the app first.
+
+| Automated flow | Acceptance criteria |
+| --- | --- |
+| Settings navigation | All four sections are reachable; endpoint selection survives navigation; saved server and authentication settings survive reload. |
+| Edit and restart | Endpoint path, description, case name, status, and JSON edits save; the running server keeps its original response until restart; restart activates the saved response on the new port and prefix, and the request appears in logs. |
+| Save failure and retry | A delayed save shows Saving; failures show Save failed, preserve the newest draft, and block starting; Retry save persists that draft and restores Saved. |
+| Validation recovery | Errors identify the endpoint, case, field, and allowed range; invalid JSON stays editable across tabs; corrections save without changing the last valid configuration prematurely. |
+
+Each flow runs in Chromium at desktop (1440 × 1000) and mobile (390 × 844) sizes. Tests also check page identity, browser errors, error overlays, and horizontal overflow. Assertions wait for UI and API state rather than fixed sleeps. No retries hide failures.
+
+The suite starts its own production server at `http://127.0.0.1:14576` with `--no-open`, resets configuration between tests, chooses free mock-server ports, and stops its servers on completion. It refuses to reuse an existing server on port 14576. Tests use disposable in-memory configuration and do not read or write your YAML files.
+
+The HTML report, final-screen screenshots, failure screenshots, and failure traces are saved under `mockery-acceptance` in the system temporary directory (`RUNNER_TEMP` on CI). Open `report/index.html` for the results. CI uploads this directory as `acceptance-browser-results` when checks fail. Inspect a trace with `cd web && npx playwright show-trace /absolute/path/to/trace.zip`.
+
+Firefox, Safari/WebKit, screen-reader interaction, and load testing are outside this checklist.

@@ -27,6 +27,7 @@ import (
 func uiCmd() *cobra.Command {
 	var portFlag int
 	var configFlag string
+	var noOpenFlag bool
 
 	cmd := &cobra.Command{
 		Use:   "ui",
@@ -75,7 +76,9 @@ func uiCmd() *cobra.Command {
 			go func() {
 				url := "http://" + addr
 				log.Printf("mockery UI running at %s", url)
-				openBrowser(url)
+				if !noOpenFlag {
+					openBrowser(url)
+				}
 				if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 					log.Fatalf("ui server error: %v", err)
 				}
@@ -99,6 +102,7 @@ func uiCmd() *cobra.Command {
 
 	cmd.Flags().IntVarP(&portFlag, "port", "p", 4000, "config API port")
 	cmd.Flags().StringVarP(&configFlag, "config", "c", "", "optional yaml to preload")
+	cmd.Flags().BoolVar(&noOpenFlag, "no-open", false, "start without opening a browser")
 
 	return cmd
 }

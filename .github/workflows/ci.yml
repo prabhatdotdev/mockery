@@ -28,20 +28,17 @@ jobs:
       - name: Install JS deps
         run: cd web && npm ci
 
-      - name: Build frontend
-        run: cd web && npm run build
+      - name: Install Chromium
+        run: cd web && npx playwright install --with-deps chromium
 
-      - name: Check frontend
-        run: cd web && npm run lint && npm test
+      - name: Run acceptance checklist
+        run: make test
 
-      - name: Copy frontend assets
-        run: |
-          rm -rf internal/web/dist
-          mkdir -p internal/web/dist
-          cp -r web/dist/* internal/web/dist/
-
-      - name: Build Go
-        run: go build ./...
-
-      - name: Test
-        run: go test -race ./... -v -timeout 60s
+      - name: Upload browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-browser-results
+          path: ${{ runner.temp }}/mockery-acceptance
+          if-no-files-found: ignore
+          retention-days: 7
