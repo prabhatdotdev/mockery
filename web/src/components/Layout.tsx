@@ -44,6 +44,7 @@ export default function Layout() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside className="sidebar" aria-label="Workspace navigation">
         <div className="wordmark">mockery</div>
         <nav className="primary-nav" aria-label="Main navigation">
@@ -82,7 +83,7 @@ export default function Layout() {
         {running && status?.pendingChanges && !saving && !unsaved && <div className="runtime-notice" role="status">
           <RotateCw size={20} aria-hidden="true" /><div><strong>Restart required</strong><p>Saved changes are not active yet. Restart the server to apply them.</p></div>
         </div>}
-        <main className="workspace-content">
+        <main id="main-content" className="workspace-content" tabIndex={-1}>
           {loading ? <div className="empty-state" role="status">Loading configuration…</div> : content[view]}
         </main>
       </div>

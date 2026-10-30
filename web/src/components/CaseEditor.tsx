@@ -11,6 +11,7 @@ export default function CaseEditor({ case: c, onChange, onDelete }: Props) {
   const [tab, setTab] = useState<'match' | 'response'>('response')
   const [menuOpen, setMenuOpen] = useState(false)
   const tabs = useRef<HTMLDivElement>(null)
+  const actionsButton = useRef<HTMLButtonElement>(null)
   const id = useId()
   const auth = useStore((s) => s.config?.auth)
   const hasLatency = c.response.latency != null
@@ -19,10 +20,13 @@ export default function CaseEditor({ case: c, onChange, onDelete }: Props) {
       <div className="case-detail-header">
         <input className="case-name" aria-label="Case name" value={c.name} placeholder="Untitled case" onChange={(e) => onChange({ ...c, name: e.target.value })} />
         <label className="priority-field">Priority<input type="number" value={c.priority} onChange={(e) => onChange({ ...c, priority: Number(e.target.value) })} /></label>
-        <div className="case-menu" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false) }} onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false) }}>
-          <button className="icon-button" aria-label="Case actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><MoreVertical size={19} /></button>
-          {menuOpen && <div className="case-menu-popover"><button onClick={() => {
+        <div className="case-menu" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false) }} onKeyDown={(e) => {
+          if (e.key === 'Escape' && menuOpen) { e.preventDefault(); setMenuOpen(false); actionsButton.current?.focus() }
+        }}>
+          <button ref={actionsButton} className="icon-button" aria-label="Case actions" aria-expanded={menuOpen} aria-controls={menuOpen ? `${id}-actions` : undefined} onClick={() => setMenuOpen(!menuOpen)}><MoreVertical size={19} /></button>
+          {menuOpen && <div id={`${id}-actions`} className="case-menu-popover"><button onClick={() => {
             if (window.confirm(`Delete case “${c.name || 'Untitled case'}”?`)) onDelete()
+            else actionsButton.current?.focus()
             setMenuOpen(false)
           }}><Trash2 size={16} />Delete case</button></div>}
         </div>

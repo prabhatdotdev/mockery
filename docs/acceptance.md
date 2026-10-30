@@ -21,11 +21,13 @@ This runs frontend lint, the store/API regression tests, the Go race tests, a fr
 | Edit and restart | Endpoint path, description, case name, status, and JSON edits save; the running server keeps its original response until restart; restart activates the saved response on the new port and prefix, and the request appears in logs. |
 | Save failure and retry | A delayed save shows Saving; failures show Save failed, preserve the newest draft, and block starting; Retry save persists that draft and restores Saved. |
 | Validation recovery | Errors identify the endpoint, case, field, and allowed range; invalid JSON stays editable across tabs; corrections save without changing the last valid configuration prematurely. |
+| Keyboard and focus | Skip navigation, Tab/Shift+Tab, arrow/Home/End tab controls, and Escape work; closing case actions or canceling deletion restores focus; keyboard focus indicators are at least 2px with 3:1 contrast. |
+| Contrast and layout | Enabled text and placeholders meet 4.5:1 (3:1 for large text) against the current flat backgrounds; controls fit and all four views avoid horizontal page overflow. |
 
-Each flow runs in Chromium at desktop (1440 × 1000) and mobile (390 × 844) sizes. Tests also check page identity, browser errors, error overlays, and horizontal overflow. Assertions wait for UI and API state rather than fixed sleeps. No retries hide failures.
+Each flow runs in Chromium at laptop (1280 × 720), desktop (1440 × 1000), wide desktop (1920 × 1080), and mobile (390 × 844) sizes: 24 browser checks. Tests also check page identity, browser errors, error overlays, and horizontal overflow. Assertions wait for UI and API state rather than fixed sleeps. No retries hide failures.
 
 The suite starts its own production server at `http://127.0.0.1:14576` with `--no-open`, resets configuration between tests, chooses free mock-server ports, and stops its servers on completion. It refuses to reuse an existing server on port 14576. Tests use disposable in-memory configuration and do not read or write your YAML files.
 
 The HTML report, final-screen screenshots, failure screenshots, and failure traces are saved under `mockery-acceptance` in the system temporary directory (`RUNNER_TEMP` on CI). Open `report/index.html` for the results. CI uploads this directory as `acceptance-browser-results` when checks fail. Inspect a trace with `cd web && npx playwright show-trace /absolute/path/to/trace.zip`.
 
-Firefox, Safari/WebKit, screen-reader interaction, and load testing are outside this checklist.
+These are targeted accessibility regressions, not a full WCAG audit. Contrast checks cover this app's flat backgrounds and exclude disabled controls. Firefox, Safari/WebKit, screen-reader interaction, and load testing are outside this checklist.

@@ -24,7 +24,9 @@ export default defineConfig({
     screenshot: { mode: 'only-on-failure', fullPage: true },
   },
   projects: [
+    { name: 'laptop', use: { viewport: { width: 1280, height: 720 } } },
     { name: 'desktop', use: { viewport: { width: 1440, height: 1000 } } },
+    { name: 'wide-desktop', use: { viewport: { width: 1920, height: 1080 } } },
     { name: 'mobile', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   ],
   webServer: {
