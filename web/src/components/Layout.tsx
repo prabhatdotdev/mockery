@@ -1,4 +1,4 @@
-import { Circle, Info, List, LockKeyhole, Settings, ScrollText, X } from 'lucide-react'
+import { Circle, CircleAlert, CircleCheck, List, LoaderCircle, LockKeyhole, RotateCw, Settings, ScrollText, X } from 'lucide-react'
 import { useStore, type View } from '../store/useStore'
 import ServerConfig from './ServerConfig'
 import AuthConfig from './AuthConfig'
@@ -20,14 +20,20 @@ export default function Layout() {
   const status = useStore((s) => s.status)
   const busy = useStore((s) => s.busy)
   const loading = useStore((s) => s.loading)
+  const configLoaded = useStore((s) => s.config !== null)
+  const saving = useStore((s) => s.saving > 0)
   const error = useStore((s) => s.error)
-  const unsaved = useStore((s) => Object.keys(s.saveErrors).length > 0)
+  const saveErrors = useStore((s) => s.saveErrors)
+  const unsaved = Object.keys(saveErrors).length > 0
+  const retrySaves = useStore((s) => s.retrySaves)
   const clearError = useStore((s) => s.clearError)
   const start = useStore((s) => s.startMockServer)
   const stop = useStore((s) => s.stopMockServer)
   const restart = useStore((s) => s.restartMockServer)
   const refreshStatus = useStore((s) => s.refreshStatus)
   const running = status?.running ?? false
+  const saveState = saving ? 'saving' : unsaved ? 'failed' : 'saved'
+  const SaveIcon = saving ? LoaderCircle : unsaved ? CircleAlert : CircleCheck
   useEffect(() => {
     const interval = setInterval(refreshStatus, 2000)
     return () => clearInterval(interval)
@@ -51,19 +57,33 @@ export default function Layout() {
         <Toolbar />
       </aside>
       <div className="workspace">
-        <header className={`topbar${status?.pendingChanges ? ' has-pending' : ''}`}>
-          <span className={`server-status${running ? ' running' : ''}`} role="status">
-            <Circle size={11} aria-hidden="true" />{running ? `Running on :${status?.port}` : 'Stopped'}
-          </span>
-          {running && status?.pendingChanges && <button className="btn btn-primary" disabled={busy || unsaved} onClick={restart}>Restart server</button>}
-          <button className={`btn${running ? '' : ' btn-primary'}`} disabled={busy || loading || (!running && unsaved)} onClick={running ? stop : start}>
-            {busy ? 'Please wait…' : running ? 'Stop server' : 'Start server'}
-          </button>
+        <header className="topbar">
+          {configLoaded && !loading && <span className={`save-status ${saveState}`} role="status" aria-live="polite" aria-atomic="true">
+            <SaveIcon size={17} aria-hidden="true" />{saving ? 'Saving…' : unsaved ? 'Save failed' : 'Saved'}
+          </span>}
+          <div className="server-controls">
+            <span className={`server-status${running ? ' running' : ''}`} role="status">
+              <Circle size={11} aria-hidden="true" />{running ? `Running on :${status?.port}` : 'Stopped'}
+            </span>
+            {running && status?.pendingChanges && <button className="btn btn-primary" disabled={busy || saving || unsaved} onClick={restart}>Restart server</button>}
+            <button className={`btn${running ? '' : ' btn-primary'}`} disabled={busy || loading || (!running && (saving || unsaved))} onClick={running ? stop : start}>
+              {busy ? 'Please wait…' : running ? 'Stop server' : 'Start server'}
+            </button>
+          </div>
         </header>
-        {error && <div className="app-notice" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={clearError}><X size={18} /></button></div>}
+        {unsaved && <div className="app-notice save-failure" role="alert">
+          <CircleAlert size={20} aria-hidden="true" />
+          <div className="notice-copy"><strong>Save failed</strong><p>Your edits are kept in this session. Retry saving, or correct the error and try again.</p>
+            <ul>{Object.entries(saveErrors).map(([key, message]) => <li key={key}>{message}</li>)}</ul>
+          </div>
+          <button className="btn" disabled={saving} onClick={retrySaves}><RotateCw size={16} aria-hidden="true" />{saving ? 'Retrying…' : 'Retry save'}</button>
+        </div>}
+        {error && !Object.values(saveErrors).includes(error) && <div className="app-notice" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={clearError}><X size={18} /></button></div>}
+        {running && status?.pendingChanges && !saving && !unsaved && <div className="runtime-notice" role="status">
+          <RotateCw size={20} aria-hidden="true" /><div><strong>Restart required</strong><p>Saved changes are not active yet. Restart the server to apply them.</p></div>
+        </div>}
         <main className="workspace-content">
           {loading ? <div className="empty-state" role="status">Loading configuration…</div> : content[view]}
-          {!loading && (status?.pendingChanges || unsaved || view !== 'logs') && <p className={`restart-note${status?.pendingChanges || unsaved ? ' pending' : ''}`} role="status"><Info size={17} aria-hidden="true" />{unsaved ? 'Some changes are not saved. Correct the configuration errors before restarting.' : status?.pendingChanges ? 'Changes pending. Restart the server to apply the saved configuration.' : 'Restart the server to apply configuration changes.'}</p>}
         </main>
       </div>
     </div>

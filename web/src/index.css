@@ -77,15 +77,24 @@ svg { flex-shrink: 0; stroke-width: 1.7; }
 .sidebar-tools svg { width: 20px; height: 20px; }
 .toolbar-message { font-size: 12px; color: #d4dfed; line-height: 1.5; }
 .workspace { min-width: 0; background: #fff; }
-.topbar { height: 57px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: flex-end; gap: 30px; padding: 0 24px; }
+.topbar { min-height: 57px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 8px 24px; }
+.server-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; margin-left: auto; }
+.save-status { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 4px; font-size: 13px; font-weight: 500; }
+.save-status.saving { color: #1759b3; background: #edf4ff; }
+.save-status.saved { color: #246140; background: #eef7f0; }
+.save-status.failed { color: #9d3540; background: #fff0ee; }
 .server-status { display: flex; align-items: center; gap: 10px; color: #435066; font-size: 14px; }
 .server-status svg { color: #758092; fill: currentColor; stroke: none; }
 .server-status.running svg { color: #508265; }
 .topbar .btn { min-width: 116px; }
 .workspace-content { padding: 28px 28px 20px; }
 .app-notice { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: #fff5f4; border-bottom: 1px solid #ecd1ce; padding: 12px 24px; color: #9d3540; line-height: 1.5; }
-.restart-note { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 22px 8px 8px; color: #738198; font-size: 13px; text-align: center; }
-.restart-note.pending { color: #805d28; }
+.save-failure { align-items: flex-start; }
+.notice-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notice-copy ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.save-failure .btn { color: #9d3540; border-color: #dcaab0; }
+.runtime-notice { display: flex; align-items: flex-start; gap: 12px; padding: 12px 24px; color: #80551c; background: #fff8e9; border-bottom: 1px solid #eddbb7; line-height: 1.5; }
+.runtime-notice p, .notice-copy p { font-size: 13px; }
 
 /* Endpoint master/detail editor. */
 .endpoint-form { display: grid; grid-template-columns: 100px minmax(150px, 1fr) minmax(150px, 1fr) 42px; gap: 12px; margin-bottom: 30px; }
@@ -195,9 +204,13 @@ svg { flex-shrink: 0; stroke-width: 1.7; }
   .sidebar-tools button { gap: 7px; padding: 8px 0; font-size: 12px; }
   .sidebar-tools svg { width: 16px; height: 16px; }
   .toolbar-message { align-self: center; }
-  .topbar { height: 58px; padding: 0 18px; gap: 20px; }
-  .topbar.has-pending { height: auto; min-height: 58px; padding: 12px 18px; gap: 12px; flex-wrap: wrap; }
-  .topbar.has-pending .server-status { flex-basis: 100%; justify-content: flex-end; }
+  .topbar { padding: 12px 18px; gap: 12px; }
+  .server-controls { gap: 10px; }
+  .server-controls .server-status { flex-basis: 100%; justify-content: flex-end; }
+  .app-notice, .runtime-notice { padding: 12px 18px; }
+  .save-failure { flex-wrap: wrap; gap: 10px; }
+  .save-failure .notice-copy { flex-basis: calc(100% - 30px); }
+  .save-failure .btn { margin-left: 30px; }
   .workspace-content { padding: 20px 16px; }
   .endpoint-form { grid-template-columns: 90px minmax(0, 1fr) 42px; gap: 10px; margin-bottom: 20px; }
   .endpoint-description { grid-column: 1 / -1; grid-row: 2; }
@@ -213,7 +226,6 @@ svg { flex-shrink: 0; stroke-width: 1.7; }
   .response-fields { grid-template-columns: 1fr; }
   .response-body-field { margin-top: 26px; }
   .response-latency { margin-top: 24px; }
-  .restart-note { font-size: 12px; align-items: flex-start; text-align: left; padding-top: 18px; }
   .settings-grid { grid-template-columns: 1fr; }
   .token-row { grid-template-columns: minmax(0, 1fr) 34px; }
   .token-row .token-value { grid-row: 2; }
@@ -223,5 +235,7 @@ svg { flex-shrink: 0; stroke-width: 1.7; }
   .logs-heading { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .save-status.saving svg { animation: save-spin 1s linear infinite; }
   button { transition: background-color 120ms, border-color 120ms, color 120ms; }
 }
+@keyframes save-spin { to { transform: rotate(360deg); } }

@@ -14,6 +14,8 @@ interface StoreState {
   revision: number
   error: string | null
   saveErrors: Record<string, string>
+  saveRetries: Record<string, () => Promise<unknown>>
+  retrySaves: () => Promise<void>
   fetchConfig: () => Promise<void>
   setServer: (data: Server) => Promise<void>
   setAuth: (data: Auth) => Promise<void>
@@ -33,22 +35,24 @@ interface StoreState {
 // Keep writes in typing order; earlier acknowledgements never replace newer drafts.
 let saveQueue = Promise.resolve()
 const markPending = (status: ServerStatus | null) => status?.running ? { ...status, pendingChanges: true } : status
-function enqueueSave(operation: () => Promise<unknown>, key?: string): Promise<boolean> {
+function enqueueSave(operation: () => Promise<unknown>, key: string): Promise<boolean> {
   useStore.setState((s) => ({ saving: s.saving + 1 }))
   const result = saveQueue.then(operation).then(
     () => {
-      if (key) useStore.setState((s) => {
+      useStore.setState((s) => {
         const saveErrors = { ...s.saveErrors }
+        const saveRetries = { ...s.saveRetries }
         const previousError = saveErrors[key]
         delete saveErrors[key]
+        delete saveRetries[key]
         const resolved = s.error === previousError || s.error?.includes('Configuration has unsaved changes.')
-        return { saveErrors, ...(resolved ? { error: Object.values(saveErrors)[0] ?? null } : {}) }
+        return { saveErrors, saveRetries, ...(resolved ? { error: Object.values(saveErrors)[0] ?? null } : {}) }
       })
       return true
     },
     (error: unknown) => {
       const message = `Could not save changes. ${error instanceof Error ? error.message : String(error)}`
-      useStore.setState((s) => ({ error: message, ...(key ? { saveErrors: { ...s.saveErrors, [key]: message } } : {}) }))
+      useStore.setState((s) => ({ error: message, saveErrors: { ...s.saveErrors, [key]: message }, saveRetries: { ...s.saveRetries, [key]: operation } }))
       return false
     },
   ).finally(() => useStore.setState((s) => ({ saving: s.saving - 1 })))
@@ -65,13 +69,17 @@ async function awaitSavedConfig() {
 
 export const useStore = create<StoreState>((set, get) => ({
   config: null, status: null, selectedEndpointId: null, view: 'endpoints',
-  loading: false, busy: false, saving: 0, revision: 0, error: null, saveErrors: {},
+  loading: false, busy: false, saving: 0, revision: 0, error: null, saveErrors: {}, saveRetries: {},
+  async retrySaves() {
+    if (get().saving > 0) return
+    await Promise.all(Object.entries(get().saveRetries).map(([key, operation]) => enqueueSave(operation, key)))
+  },
   async fetchConfig() {
     if (get().loading) return
     set({ loading: true, error: null })
     try {
       const [config, status] = await Promise.all([api.getConfig(), api.getStatus()])
-      set({ config, status, selectedEndpointId: config.endpoints?.[0]?.id ?? null, saveErrors: {} })
+      set({ config, status, selectedEndpointId: config.endpoints?.[0]?.id ?? null, saveErrors: {}, saveRetries: {} })
     } catch (error) {
       set({ error: `Could not load configuration. ${error instanceof Error ? error.message : String(error)}` })
     } finally { set({ loading: false }) }
@@ -92,7 +100,7 @@ export const useStore = create<StoreState>((set, get) => ({
         selectedEndpointId: data.id, view: 'endpoints',
         status: markPending(s.status),
       }))
-    })
+    }, `endpoint:${data.id}`)
   },
   async editEndpoint(id, data) {
     set((s) => ({ config: s.config ? { ...s.config, endpoints: s.config.endpoints.map((ep) => ep.id === id ? data : ep) } : null, status: markPending(s.status) }))
@@ -161,7 +169,7 @@ export const useStore = create<StoreState>((set, get) => ({
   async importConfig(yamlText) {
     return enqueueSave(async () => {
       const config = await api.importYAML(yamlText)
-      set((s) => ({ config, selectedEndpointId: config.endpoints?.[0]?.id ?? null, view: 'endpoints', error: null, saveErrors: {}, revision: s.revision + 1, status: markPending(s.status) }))
-    })
+      set((s) => ({ config, selectedEndpointId: config.endpoints?.[0]?.id ?? null, view: 'endpoints', error: null, saveErrors: {}, saveRetries: {}, revision: s.revision + 1, status: markPending(s.status) }))
+    }, 'import')
   },
 }))

@@ -130,3 +130,96 @@ test('rejected optimistic edits block activation until that configuration is sav
   assert.deepEqual(store.getState().saveErrors, {})
   assert.equal(store.getState().error, null)
 })
+
+test('retry preserves the latest failed draft and cannot enqueue duplicate retries', async () => {
+  store.setState({ config: structuredClone(fixture), error: null, saveErrors: {}, saveRetries: {} })
+  globalThis.fetch = async () => new Response('temporarily unavailable', { status: 503 })
+  await store.getState().editEndpoint('users', { ...fixture.endpoints[0], description: 'first draft' })
+  await store.getState().editEndpoint('users', { ...fixture.endpoints[0], description: 'latest draft' })
+  assert.equal(store.getState().config.endpoints[0].description, 'latest draft')
+  store.getState().clearError()
+
+  let release, notify
+  const held = new Promise((resolve) => { release = resolve })
+  const started = new Promise((resolve) => { notify = resolve })
+  const writes = []
+  globalThis.fetch = async (_url, options) => {
+    writes.push(JSON.parse(options.body))
+    notify()
+    await held
+    return ok()
+  }
+  const retry = store.getState().retrySaves()
+  await started
+  assert.equal(store.getState().saving, 1)
+  await store.getState().retrySaves()
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].description, 'latest draft')
+  assert.equal(store.getState().config.endpoints[0].description, 'latest draft')
+  release()
+  await retry
+  assert.equal(store.getState().saving, 0)
+  assert.deepEqual(store.getState().saveErrors, {})
+  assert.deepEqual(store.getState().saveRetries, {})
+  assert.equal(store.getState().error, null)
+})
+
+test('a partial retry keeps only unresolved saves and retains edits across sections', async () => {
+  store.setState({ config: structuredClone(fixture), error: null, saveErrors: {}, saveRetries: {} })
+  globalThis.fetch = async () => new Response('offline', { status: 503 })
+  await store.getState().setServer({ ...fixture.server, port: 9090 })
+  await store.getState().setAuth({ ...fixture.auth, enabled: true })
+
+  globalThis.fetch = async (url) => url.endsWith('/auth') ? new Response('still offline', { status: 503 }) : ok()
+  await store.getState().retrySaves()
+  assert.deepEqual(Object.keys(store.getState().saveErrors), ['auth'])
+  assert.deepEqual(Object.keys(store.getState().saveRetries), ['auth'])
+  assert.equal(store.getState().config.server.port, 9090)
+  assert.equal(store.getState().config.auth.enabled, true)
+
+  const calls = []
+  globalThis.fetch = async (url) => { calls.push(url); return ok() }
+  await store.getState().retrySaves()
+  assert.deepEqual(calls, ['/api/config/auth'])
+  assert.deepEqual(store.getState().saveErrors, {})
+  assert.equal(store.getState().error, null)
+})
+
+test('retry uses a corrected draft rather than replaying an older failed edit', async () => {
+  store.setState({ config: structuredClone(fixture), error: null, saveErrors: {}, saveRetries: {} })
+  globalThis.fetch = async () => new Response('invalid port', { status: 400 })
+  await store.getState().setServer({ ...fixture.server, port: 99999 })
+  globalThis.fetch = async () => ok()
+  await store.getState().setServer({ ...fixture.server, port: 9090 })
+  globalThis.fetch = async () => assert.fail('the corrected section must not be retried')
+  await store.getState().retrySaves()
+  assert.equal(store.getState().config.server.port, 9090)
+  assert.deepEqual(store.getState().saveErrors, {})
+})
+
+test('failed endpoint actions and imports retain their requests for retry', async () => {
+  store.setState({ config: structuredClone(fixture), error: null, saveErrors: {}, saveRetries: {} })
+  const endpoint = { ...fixture.endpoints[0], id: 'new', path: '/new' }
+  globalThis.fetch = async () => new Response('offline', { status: 503 })
+  await store.getState().addEndpoint(endpoint)
+  assert.equal(store.getState().config.endpoints.length, 1)
+  globalThis.fetch = async (_url, options) => { assert.deepEqual(JSON.parse(options.body), endpoint); return ok(endpoint) }
+  await store.getState().retrySaves()
+  assert.equal(store.getState().config.endpoints.length, 2)
+
+  globalThis.fetch = async () => new Response('offline', { status: 503 })
+  await store.getState().removeEndpoint('new')
+  assert.equal(store.getState().config.endpoints.length, 2)
+  globalThis.fetch = async (url, options) => { assert.equal(url, '/api/endpoints/new'); assert.equal(options.method, 'DELETE'); return ok() }
+  await store.getState().retrySaves()
+  assert.equal(store.getState().config.endpoints.length, 1)
+
+  const yaml = 'version: 0.1.0\n# retained import'
+  globalThis.fetch = async () => new Response('offline', { status: 503 })
+  assert.equal(await store.getState().importConfig(yaml), false)
+  assert.equal(store.getState().config.endpoints[0].id, 'users')
+  globalThis.fetch = async (_url, options) => { assert.equal(options.body, yaml); return ok(fixture) }
+  await store.getState().retrySaves()
+  assert.deepEqual(store.getState().saveErrors, {})
+  assert.deepEqual(store.getState().saveRetries, {})
+})

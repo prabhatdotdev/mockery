@@ -28,7 +28,7 @@ export default function Toolbar() {
         if (!file) return
         try {
           const ok = await importConfig(await file.text())
-          setMessage(ok ? 'Configuration imported.' : 'Import failed. Check the configuration.')
+          setMessage(ok ? 'Configuration imported.' : '')
         } catch { setMessage('Could not read the selected file.') }
       }} />
       {message && <p className="toolbar-message" role="status">{message}</p>}
