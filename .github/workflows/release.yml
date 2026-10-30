@@ -9,7 +9,11 @@ permissions:
   contents: write
 
 jobs:
+  acceptance:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: acceptance
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -75,6 +79,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Classify release tag
+        id: tag
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME%%+*}"
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -88,4 +103,4 @@ jobs:
           files: dist/**
           generate_release_notes: true
           draft: false
-          prerelease: false
+          prerelease: ${{ steps.tag.outputs.prerelease == 'true' }}

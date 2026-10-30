@@ -35,7 +35,7 @@ Each endpoint can have multiple **cases** with priority-ordered match rules (aut
 
 ## Installation
 
-### Option A — Download Pre-built Binary
+### Download a Pre-built Binary
 
 Grab the latest binary for your platform from the [GitHub Releases](https://github.com/prabhatdotdev/mockery/releases) page.
 
@@ -49,18 +49,14 @@ wget https://github.com/prabhatdotdev/mockery/releases/latest/download/mockery-l
 chmod +x mockery
 ```
 
-### Option B — Install via Go
-
-```bash
-go install github.com/prabhatdotdev/mockery@latest
-```
-
 ### Verify Installation
 
 ```bash
 ./mockery --version
 # mockery version v0.1.0
 ```
+
+To compile locally, follow [Building from Source](#building-from-source). The frontend must be built before it can be embedded in the Go binary.
 
 ---
 
@@ -125,7 +121,7 @@ server:
     max: 200                      # maximum artificial delay in milliseconds
 
 auth:
-  enabled: true                   # enable bearer-token authentication
+  enabled: true                   # enforce token rules in case matching
   header: Authorization           # request header to inspect
   scheme: Bearer                  # token prefix (e.g. "Bearer")
   tokens:
@@ -205,6 +201,8 @@ endpoints:
 
 Body paths use GJSON syntax, such as `role` or `user.role`. A legacy `$.` prefix is also accepted on these paths for compatibility.
 
+With `auth.enabled: true`, a case with an `auth` rule requires its configured token; cases without an auth rule remain unrestricted. With `auth.enabled: false`, token rules are ignored while all query, header, and body rules still apply. Token definitions and case rules are preserved, so enabling auth again restores token checks. Restart a running server to apply the toggle.
+
 Cases are evaluated in ascending priority order. The first matching case wins. Use an empty `match: {}` with a high priority number as a catch-all fallback.
 
 ---
@@ -232,11 +230,16 @@ Use `--help` on any command for full flag details:
 git clone https://github.com/prabhatdotdev/mockery.git
 cd mockery
 
+# Install frontend build dependencies
+npm --prefix web ci
+
 # Build everything (frontend + Go binary)
 make build
 
 # Run tests
-go test ./...
+go test -race ./...
+npm --prefix web run lint
+npm --prefix web test
 
 # Run locally
 ./bin/mockery ui

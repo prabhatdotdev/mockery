@@ -136,6 +136,25 @@ func TestRapidStartStopKeepsNewServerRunning(t *testing.T) {
 	}
 }
 
+func TestStopClosesListenerBeforeServeStarts(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	addr := listener.Addr().String()
+	m := NewManager()
+	m.srv, m.listener = &http.Server{}, listener
+	if err := m.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	rebound, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal("Stop left an unregistered listener bound:", err)
+	}
+	_ = rebound.Close()
+}
+
 type failedListener struct{}
 
 func (failedListener) Accept() (net.Conn, error) { return nil, errors.New("listener failed") }
@@ -209,4 +228,37 @@ func TestDocumentedExampleBodyRequest(t *testing.T) {
 	if w.Code != 201 {
 		t.Fatalf("documented body request failed: %d %s", w.Code, w.Body)
 	}
+}
+
+func TestAuthToggleRequiresActivationAndCanBeReenabled(t *testing.T) {
+	c := serverConfig(8080)
+	c.Auth = config.Auth{Enabled: true, Header: "Authorization", Scheme: "Bearer", Tokens: []config.AuthToken{{Label: "admin", Value: "secret"}}}
+	c.Endpoints[0].Cases[0].Match.Auth = "admin"
+	c.Endpoints[0].Cases = append(c.Endpoints[0].Cases, config.Case{ID: "fallback", Priority: 99, Response: config.Response{Status: 401}})
+	active, err := NewMockRouter(c, logger.NewLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(h http.Handler, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/users", nil))
+		if w.Code != want {
+			t.Fatalf("want %d without token, got %d", want, w.Code)
+		}
+	}
+	check(active, 401)
+	c.Auth.Enabled = false
+	check(active, 401)
+	disabled, err := NewMockRouter(c, logger.NewLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(disabled, 200)
+	c.Auth.Enabled = true
+	reenabled, err := NewMockRouter(c, logger.NewLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(reenabled, 401)
 }

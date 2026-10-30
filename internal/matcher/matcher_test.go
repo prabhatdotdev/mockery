@@ -72,9 +72,10 @@ func TestFindCase_AuthMatch(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer admin-secret-token")
 
 	auth := config.Auth{
-		Header: "Authorization",
-		Scheme: "Bearer",
-		Tokens: []config.AuthToken{{Value: "admin-secret-token", Label: "admin"}},
+		Enabled: true,
+		Header:  "Authorization",
+		Scheme:  "Bearer",
+		Tokens:  []config.AuthToken{{Value: "admin-secret-token", Label: "admin"}},
 	}
 
 	c, ok := FindCase(req, endpoint, auth)
@@ -83,6 +84,44 @@ func TestFindCase_AuthMatch(t *testing.T) {
 	}
 	if c.ID != "admin-auth" {
 		t.Fatalf("expected case admin-auth, got %s", c.ID)
+	}
+}
+
+func TestFindCase_AuthTogglePreservesOtherRules(t *testing.T) {
+	ep := config.Endpoint{Cases: []config.Case{
+		{ID: "admin", Priority: 1, Match: config.Match{Auth: "admin", Query: map[string]string{"role": "^admin$"}, Headers: map[string]string{"X-Mode": "^test$"}, Body: map[string]string{"active": "^true$"}}},
+		{ID: "fallback", Priority: 99},
+	}}
+	auth := config.Auth{Enabled: true, Header: "Authorization", Scheme: "Bearer", Tokens: []config.AuthToken{{Label: "admin", Value: "secret"}}}
+	tests := []struct {
+		name                             string
+		enabled                          bool
+		token, query, header, body, want string
+	}{
+		{"enabled valid token", true, "Bearer secret", "admin", "test", `{"active":true}`, "admin"},
+		{"enabled missing token", true, "", "admin", "test", `{"active":true}`, "fallback"},
+		{"enabled wrong token", true, "Bearer wrong", "admin", "test", `{"active":true}`, "fallback"},
+		{"enabled wrong scheme", true, "Basic secret", "admin", "test", `{"active":true}`, "fallback"},
+		{"disabled missing token", false, "", "admin", "test", `{"active":true}`, "admin"},
+		{"disabled wrong token", false, "Bearer wrong", "admin", "test", `{"active":true}`, "admin"},
+		{"disabled query mismatch", false, "", "guest", "test", `{"active":true}`, "fallback"},
+		{"disabled header mismatch", false, "", "admin", "live", `{"active":true}`, "fallback"},
+		{"disabled body mismatch", false, "", "admin", "test", `{"active":false}`, "fallback"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			auth.Enabled = tc.enabled
+			r := httptest.NewRequest("POST", "/users?role="+tc.query, strings.NewReader(tc.body))
+			r.Header.Set("Authorization", tc.token)
+			r.Header.Set("X-Mode", tc.header)
+			c, ok := FindCase(r, ep, auth)
+			if !ok || c.ID != tc.want {
+				t.Fatalf("want %s, got %#v", tc.want, c)
+			}
+		})
+	}
+	if ep.Cases[0].Match.Auth != "admin" {
+		t.Fatal("disabling auth must preserve the saved token rule")
 	}
 }
 

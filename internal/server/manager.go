@@ -24,6 +24,7 @@ type Status struct {
 type Manager struct {
 	mu        sync.Mutex
 	srv       *http.Server
+	listener  net.Listener
 	cfg       *config.Config
 	lastError string
 	logger    *logger.Logger
@@ -47,6 +48,7 @@ func (m *Manager) Start(cfg *config.Config) error {
 	}
 	srv := &http.Server{Handler: handler, Addr: listener.Addr().String()}
 	m.srv, m.cfg, m.lastError = srv, config.Clone(cfg), ""
+	m.listener = listener
 	go m.serve(srv, listener)
 	return nil
 }
@@ -61,6 +63,7 @@ func (m *Manager) serve(srv *http.Server, listener net.Listener) {
 	// An older Serve goroutine must not clear a newly started server.
 	if m.srv == srv {
 		m.srv = nil
+		m.listener = nil
 		if err != nil && err != http.ErrServerClosed {
 			m.lastError = err.Error()
 		}
@@ -76,10 +79,15 @@ func (m *Manager) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	err := m.srv.Shutdown(ctx)
+	// Shutdown may run before Serve has registered the already-bound listener.
+	if m.listener != nil {
+		_ = m.listener.Close()
+	}
 	if err != nil {
 		_ = m.srv.Close()
 	}
 	m.srv = nil
+	m.listener = nil
 	return err
 }
 

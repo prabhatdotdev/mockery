@@ -25,6 +25,7 @@ Thanks for your interest in contributing! This document covers how to report iss
 ```bash
 git clone https://github.com/prabhatdotdev/mockery.git
 cd mockery
+npm --prefix web ci
 make build
 ```
 
@@ -47,17 +48,19 @@ make build && ./bin/mockery ui
 
 ```bash
 # Go tests
-go test ./... -v
+go test -race ./... -v
 
-# Frontend type check
-cd web && npx tsc --noEmit
+# Frontend type check, production build, lint, and regression tests
+npm --prefix web run build
+npm --prefix web run lint
+npm --prefix web test
 ```
 
 ## Pull Request Process
 
 1. Fork the repository and create a feature branch from `main`.
 2. Make your changes.
-3. Ensure tests pass: `go test ./...` and `cd web && npx tsc --noEmit`.
+3. Ensure the Go race tests and frontend build, lint, and regression tests above pass.
 4. Update documentation if your change affects usage or behavior.
 5. Open a pull request against `main`.
 6. CI must pass before merge.

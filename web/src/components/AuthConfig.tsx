@@ -13,6 +13,7 @@ export default function AuthConfig() {
       <div className="page-heading"><h1>Authentication</h1><p>Define tokens to use in your endpoint matching rules.</p></div>
       <section className="settings-section">
         <label className="checkbox-label"><input type="checkbox" checked={auth.enabled} onChange={(e) => setAuth({ ...auth, enabled: e.target.checked })} />Enable token matching</label>
+        <p className="help-text mt-3">When disabled, token rules are ignored. Query, header, and body rules still apply.</p>
       </section>
       <section className="settings-section"><h2>Request header</h2>
         <div className="settings-grid">

@@ -31,7 +31,7 @@ func FindCase(r *http.Request, endpoint config.Endpoint, auth config.Auth) (*con
 }
 
 func matchCase(r *http.Request, c *config.Case, auth config.Auth) bool {
-	if c.Match.Auth != "" {
+	if auth.Enabled && c.Match.Auth != "" {
 		if !matchAuth(r, c.Match.Auth, auth) {
 			return false
 		}

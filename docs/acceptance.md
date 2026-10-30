@@ -13,7 +13,9 @@ Run the complete checklist with:
 make test
 ```
 
-This runs frontend lint, the store/API regression tests, the Go race tests, a fresh production build, and the browser checks below. CI runs the same command. To run only browser checks, use `npm --prefix web run test:e2e`; it also builds the app first.
+This runs frontend lint, the store/API regression tests, the Go race tests, a fresh production build, and the browser checks below. CI runs the same command. Tag releases call this CI workflow and require it to pass before building binaries and publishing. To run only browser checks, use `npm --prefix web run test:e2e`; it also builds the app first.
+
+Tags such as `v1.2.3-rc.1`, `v1.2.3-beta.1`, and `v1.2.3-alpha.1` publish as prereleases. Tags without a prerelease suffix, such as `v1.2.3` or `v1.2.3+build-info`, publish as stable releases; build metadata does not affect classification.
 
 | Automated flow | Acceptance criteria |
 | --- | --- |
