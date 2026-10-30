@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { createServer } from 'vite'
 
-let vite, store
+let vite, store, buildCurlRequest
 const realFetch = globalThis.fetch
 const fixture = {
   version: '0.1.0',
@@ -15,6 +15,7 @@ before(async () => {
   vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom' })
   const module = await vite.ssrLoadModule('/src/store/useStore.ts')
   store = module.useStore
+  ;({ buildCurlRequest } = await vite.ssrLoadModule('/src/lib/curl.ts'))
 })
 after(async () => { globalThis.fetch = realFetch; await vite?.close() })
 
@@ -222,4 +223,63 @@ test('failed endpoint actions and imports retain their requests for retry', asyn
   await store.getState().retrySaves()
   assert.deepEqual(store.getState().saveErrors, {})
   assert.deepEqual(store.getState().saveRetries, {})
+})
+
+test('the example project preserves settings, selects a successful GET, and loads once', async () => {
+  const config = structuredClone(fixture)
+  config.endpoints = []
+  config.server.port = 9090
+  config.server.prefix = '/custom'
+  config.auth = { ...config.auth, enabled: true, tokens: [{ label: 'admin', value: 'secret' }] }
+  store.setState({ config, status: { running: false, port: 9090, pendingChanges: false }, error: null, saveErrors: {}, saveRetries: {}, busy: false })
+  const writes = []
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/endpoints')
+    writes.push(JSON.parse(options.body))
+    return ok()
+  }
+  await Promise.all([store.getState().loadExampleProject(), store.getState().loadExampleProject()])
+  await store.getState().loadExampleProject()
+  assert.equal(writes.length, 2, 'repeated activation must not duplicate the example')
+  assert.deepEqual(store.getState().config.server, config.server)
+  assert.deepEqual(store.getState().config.auth, config.auth)
+  assert.deepEqual(writes.map((endpoint) => [endpoint.method, endpoint.path, endpoint.cases[0].response.status]), [['GET', '/tasks', 200], ['POST', '/tasks', 201]])
+  assert.equal(store.getState().selectedEndpointId, writes[0].id)
+  assert.equal(store.getState().view, 'endpoints')
+  assert.deepEqual(writes[0].cases[0].match, {})
+  assert.equal(writes[0].cases[0].response.body.tasks.length, 1)
+})
+
+test('a partially failed example load preserves successful endpoints and can be retried', async () => {
+  store.setState({ config: { ...structuredClone(fixture), endpoints: [] }, error: null, saveErrors: {}, saveRetries: {} })
+  let attempt = 0
+  globalThis.fetch = async () => ++attempt === 1 ? new Response('offline', { status: 503 }) : ok()
+  await store.getState().loadExampleProject()
+  assert.equal(store.getState().config.endpoints.length, 1)
+  assert.equal(store.getState().config.endpoints[0].method, 'POST')
+  assert.equal(Object.keys(store.getState().saveErrors).length, 1)
+  globalThis.fetch = async () => ok()
+  await store.getState().retrySaves()
+  assert.equal(store.getState().config.endpoints.length, 2)
+  assert.equal(new Set(store.getState().config.endpoints.map((endpoint) => endpoint.id)).size, 2)
+  assert.deepEqual(store.getState().saveErrors, {})
+})
+
+test('example loading waits for a healthy empty workspace', async () => {
+  globalThis.fetch = async () => assert.fail('must not write into an unavailable or unsaved workspace')
+  const empty = { ...structuredClone(fixture), endpoints: [] }
+  for (const overrides of [{ config: null }, { busy: true }, { saving: 1 }, { saveErrors: { server: 'offline' } }]) {
+    store.setState({ config: empty, busy: false, saving: 0, saveErrors: {}, ...overrides })
+    await store.getState().loadExampleProject()
+  }
+  store.setState({ saving: 0, saveErrors: {}, busy: false })
+})
+
+test('copyable requests use the configured port, prefix and method with safe shell quoting', () => {
+  const endpoint = { ...fixture.endpoints[0], path: "/it's?name=$(whoami)&role=admin" }
+  const server = { ...fixture.server, port: 9090, prefix: '/custom/' }
+  const request = buildCurlRequest(endpoint, server)
+  assert.equal(request, "curl -i --globoff --request 'GET' 'http://localhost:9090/custom//it'\\''s?name=$(whoami)&role=admin'")
+  assert.match(buildCurlRequest({ ...endpoint, method: 'POST' }, server), /--header 'Content-Type: application\/json' --data '\{\}'$/)
+  assert.match(buildCurlRequest({ ...endpoint, method: 'HEAD' }, server), /--head /)
 })

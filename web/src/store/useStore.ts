@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Config, Server, Auth, Endpoint, ServerStatus } from '../lib/api'
 import * as api from '../lib/api'
+import { createExampleEndpoints } from '../lib/endpointTemplates'
 
 export type View = 'endpoints' | 'server' | 'auth' | 'logs'
 interface StoreState {
@@ -20,6 +21,7 @@ interface StoreState {
   setServer: (data: Server) => Promise<void>
   setAuth: (data: Auth) => Promise<void>
   addEndpoint: (data: Endpoint) => Promise<void>
+  loadExampleProject: () => Promise<void>
   editEndpoint: (id: string, data: Endpoint) => Promise<void>
   removeEndpoint: (id: string) => Promise<void>
   selectEndpoint: (id: string) => void
@@ -101,6 +103,13 @@ export const useStore = create<StoreState>((set, get) => ({
         status: markPending(s.status),
       }))
     }, `endpoint:${data.id}`)
+  },
+  async loadExampleProject() {
+    const { config, saving, busy, saveErrors } = get()
+    if (!config || config.endpoints?.length || saving > 0 || busy || Object.keys(saveErrors).length > 0) return
+    const endpoints = createExampleEndpoints()
+    await Promise.all(endpoints.map((endpoint) => get().addEndpoint(endpoint)))
+    if (get().config?.endpoints.some((endpoint) => endpoint.id === endpoints[0].id)) get().selectEndpoint(endpoints[0].id)
   },
   async editEndpoint(id, data) {
     set((s) => ({ config: s.config ? { ...s.config, endpoints: s.config.endpoints.map((ep) => ep.id === id ? data : ep) } : null, status: markPending(s.status) }))

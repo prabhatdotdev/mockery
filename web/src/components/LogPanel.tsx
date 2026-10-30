@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { getLogs, clearLogs, type LogEntry } from '../lib/api'
+import { useStore } from '../store/useStore'
+import RequestPreview from './RequestPreview'
 
 export default function LogPanel() {
   const [entries, setEntries] = useState<LogEntry[]>([])
   const [error, setError] = useState('')
+  const endpoint = useStore((s) => s.config?.endpoints?.[0])
+  const setView = useStore((s) => s.setView)
   useEffect(() => {
     let active = true
     let fetching = false
@@ -31,7 +35,12 @@ export default function LogPanel() {
         }}><Trash2 size={16} />Clear logs</button>
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
-      {entries.length === 0 ? <div className="empty-state"><h2>No requests yet</h2><p>Start the server and send a request to one of your endpoints to see it here.</p></div> : <div className="table-scroll"><table className="log-table">
+      {entries.length === 0 ? <>
+        <div className="empty-state logs-empty"><h2>{endpoint ? 'No requests yet' : 'Set up your first endpoint'}</h2><p>{endpoint ? 'Send the request below to your mock server. Its status, response case and latency will appear here.' : 'Load the example project or create an endpoint, then start your server and send a request.'}</p>
+          {!endpoint && <button className="btn btn-primary" onClick={() => setView('endpoints')}>Set up endpoints</button>}
+        </div>
+        {endpoint && <RequestPreview endpoint={endpoint} />}
+      </> : <div className="table-scroll"><table className="log-table">
         <thead><tr><th scope="col">Time</th><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Status</th><th scope="col">Matched case</th><th scope="col">Latency</th></tr></thead>
         <tbody>{entries.map((entry) => <tr key={entry.id}>
           <td>{new Date(entry.timestamp).toLocaleTimeString([], { hour12: false })}</td>

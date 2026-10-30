@@ -3,6 +3,8 @@ import { GripVertical, Plus, Trash2 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import type { Case, Endpoint } from '../lib/api'
 import CaseEditor from './CaseEditor'
+import GettingStarted from './GettingStarted'
+import RequestPreview from './RequestPreview'
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 
@@ -35,6 +37,7 @@ function EndpointDetails({ endpoint }: { endpoint: Endpoint }) {
           if (window.confirm(`Delete ${endpoint.method} ${endpoint.path} and all its cases?`)) remove(endpoint.id)
         }}><Trash2 size={18} /></button>
       </div>
+      <RequestPreview endpoint={endpoint} />
       <div className="case-workbench">
         <section className="case-list" aria-label="Response cases">
           <div className="case-list-heading"><h2>Cases ({cases.length})</h2><button className="btn-link" onClick={addCase}><Plus size={17} />Add case</button></div>
@@ -60,7 +63,5 @@ export default function EndpointEditor() {
   const selectedId = useStore((s) => s.selectedEndpointId)
   const revision = useStore((s) => s.revision)
   const endpoint = useStore((s) => s.config?.endpoints?.find((ep) => ep.id === selectedId))
-  return endpoint ? <EndpointDetails key={`${endpoint.id}-${revision}`} endpoint={endpoint} /> : (
-    <div className="empty-state"><h1>Your API workspace</h1><p>Add an endpoint to define request matching rules and mock responses, or import an existing YAML configuration.</p></div>
-  )
+  return endpoint ? <EndpointDetails key={`${endpoint.id}-${revision}`} endpoint={endpoint} /> : <GettingStarted />
 }

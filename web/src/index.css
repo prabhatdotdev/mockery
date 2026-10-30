@@ -96,6 +96,26 @@ svg { flex-shrink: 0; stroke-width: 1.7; }
 .runtime-notice { display: flex; align-items: flex-start; gap: 12px; padding: 12px 24px; color: #80551c; background: #fff8e9; border-bottom: 1px solid #eddbb7; line-height: 1.5; }
 .runtime-notice p, .notice-copy p { font-size: 13px; }
 
+/* First-run guidance and runnable requests. */
+.getting-started { max-width: 760px; margin: 24px auto; padding: 32px; border: 1px solid var(--border); border-radius: 6px; }
+.welcome-icon { display: inline-flex; padding: 12px; margin-bottom: 20px; border-radius: 8px; color: var(--accent); background: #edf4ff; }
+.welcome-intro { margin-top: 12px; color: var(--muted); line-height: 1.7; }
+.first-run-steps { display: grid; gap: 22px; margin: 30px 0 0; padding-left: 24px; list-style: decimal; }
+.first-run-steps li { padding-left: 8px; line-height: 1.6; }
+.first-run-steps li::marker { color: var(--accent); font-weight: 600; }
+.first-run-steps p { margin-top: 5px; color: var(--muted); font-size: 14px; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 18px; }
+.request-preview { padding: 18px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 5px; background: #f7f9fc; }
+.request-preview-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.request-preview-heading h2 { font-size: 15px; margin-bottom: 4px; }
+.request-command { display: block; width: 100%; padding: 12px; resize: vertical; border: 1px solid #cfd7e2; border-radius: 4px; background: #fff; color: #23364f; font-size: 13px; line-height: 1.6; }
+.request-command:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.request-preview-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
+.request-preview-footer .btn-link { font-size: 13px; white-space: nowrap; }
+.copy-feedback:empty { display: none; }
+.copy-feedback { margin-top: 8px; }
+.logs-empty { min-height: 200px; }
+
 /* Endpoint master/detail editor. */
 .endpoint-form { display: grid; grid-template-columns: 100px minmax(150px, 1fr) minmax(150px, 1fr) 42px; gap: 12px; margin-bottom: 30px; }
 .endpoint-form input, .endpoint-form select { height: 47px; }
@@ -212,6 +232,10 @@ svg { flex-shrink: 0; stroke-width: 1.7; }
   .save-failure .notice-copy { flex-basis: calc(100% - 30px); }
   .save-failure .btn { margin-left: 30px; }
   .workspace-content { padding: 20px 16px; }
+  .getting-started { margin: 0; padding: 22px 18px; }
+  .getting-started h1 { font-size: 22px; }
+  .welcome-actions { flex-direction: column; }
+  .request-preview { padding: 14px; }
   .endpoint-form { grid-template-columns: 90px minmax(0, 1fr) 42px; gap: 10px; margin-bottom: 20px; }
   .endpoint-description { grid-column: 1 / -1; grid-row: 2; }
   .case-workbench { display: block; min-height: 550px; }
