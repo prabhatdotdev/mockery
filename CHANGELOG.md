@@ -28,6 +28,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Repeatable `make test` acceptance checklist covering frontend lint, store/API regression tests, Go race tests, and production browser flows.
 - Browser checks for settings navigation, editing, save recovery, validation, restarting, keyboard navigation, contrast, and layouts at laptop, desktop, wide desktop, and mobile sizes.
 - Browser failure screenshots, traces, and HTML reports uploaded by CI.
+- Native release-binary smoke tests on Linux, Windows, and both macOS architectures, including version, YAML serving, example loading, saving, restart activation, and redacted request logs.
 
 ### Changed
 

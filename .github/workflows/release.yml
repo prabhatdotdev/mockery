@@ -73,8 +73,68 @@ jobs:
           name: mockery-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
 
-  publish:
+  smoke:
     needs: release
+    name: Smoke ${{ matrix.os }}/${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            arch: amd64
+            runner: ubuntu-latest
+            extension: ''
+          - os: darwin
+            arch: amd64
+            runner: macos-15-intel
+            extension: ''
+          - os: darwin
+            arch: arm64
+            runner: macos-15
+            extension: ''
+          - os: windows
+            arch: amd64
+            runner: windows-latest
+            extension: .exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mockery-${{ matrix.os }}-${{ matrix.arch }}
+          path: release-binary
+
+      - name: Install smoke test dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke-test downloaded binary
+        env:
+          MOCKERY_BINARY: release-binary/mockery-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.extension }}
+          MOCKERY_EXPECTED_VERSION: ${{ github.ref_name }}
+          MOCKERY_EXPECTED_ARCH: ${{ matrix.arch }}
+          MOCKERY_SMOKE_OUTPUT: ${{ runner.temp }}/mockery-release-smoke
+        run: node scripts/smoke-release.mjs
+
+      - name: Upload smoke test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/mockery-release-smoke
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

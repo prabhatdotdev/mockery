@@ -17,6 +17,12 @@ This runs frontend lint, the store/API regression tests, the Go race tests, a fr
 
 Tags such as `v1.2.3-rc.1`, `v1.2.3-beta.1`, and `v1.2.3-alpha.1` publish as prereleases. Tags without a prerelease suffix, such as `v1.2.3` or `v1.2.3+build-info`, publish as stable releases; build metadata does not affect classification.
 
+Before publication, release jobs download and run each built binary on native Linux, Windows, Intel macOS, and Apple Silicon macOS runners. `scripts/smoke-release.mjs` checks the exact injected version, YAML serving and authentication, first-run example loading, saved edits across reload, restart activation, request logs, and credential redaction. Each job uploads a screenshot and a result file with the tested binary's SHA-256 digest. To run it locally after `npm ci` at the repository root and Chromium installation:
+
+```bash
+MOCKERY_BINARY=/absolute/path/to/mockery MOCKERY_EXPECTED_VERSION=v0.2.0-rc.1 node scripts/smoke-release.mjs
+```
+
 | Automated flow | Acceptance criteria |
 | --- | --- |
 | Settings navigation | All four sections are reachable; endpoint selection survives navigation; saved server and authentication settings survive reload. |

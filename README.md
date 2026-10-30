@@ -347,7 +347,7 @@ To refresh the README images, run `npm ci` at the repository root, then `make sc
 
 ## Releases
 
-Version-tag pushes run the full acceptance workflow before building and publishing binaries for the four supported platforms. Tags with a prerelease suffix, such as `v0.2.0-rc.1`, `v0.2.0-beta.1`, or `v0.2.0-alpha.1`, publish as prereleases; stable tags publish as stable releases. Build metadata such as `+build-info` does not affect classification. Tag-built binaries report the exact injected tag via `--version`.
+Version-tag pushes run the full acceptance workflow, build binaries for the four supported platforms, and smoke-test each downloaded build artifact on its native OS before publishing. These checks cover version output, YAML serving, the example project, saving, restarting, and request-log redaction. Tags with a prerelease suffix, such as `v0.2.0-rc.1`, `v0.2.0-beta.1`, or `v0.2.0-alpha.1`, publish as prereleases; stable tags publish as stable releases. Build metadata such as `+build-info` does not affect classification. Tag-built binaries report the exact injected tag via `--version`.
 
 To cross-compile locally, run `make build` followed by `make release`. Binaries are written to `dist/`; run `make test` separately for acceptance checks.
 
