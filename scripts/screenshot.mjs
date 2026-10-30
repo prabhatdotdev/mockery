@@ -60,24 +60,22 @@ async function screenshot(name, selector) {
 
 // Screenshot 1: config-panel.png
 await page.goto('http://localhost:4000');
+await page.getByRole('button', { name: 'Server settings', exact: true }).click();
 await page.waitForSelector('input[type="number"]');
 await page.waitForTimeout(500);
 await screenshot('config-panel.png', 'input[type="number"]');
 
 // Screenshot 2: endpoint-editor.png
-await page.getByRole('button', { name: 'Add' }).first().click();
+await page.getByRole('button', { name: 'Add endpoint', exact: true }).click();
 await page.waitForSelector('select');
 await page.waitForTimeout(500);
 await screenshot('endpoint-editor.png', 'select');
 
 // Screenshot 3: case-editor.png
-await page.getByRole('button', { name: 'Add Case' }).click();
+await page.getByRole('button', { name: 'Add case', exact: true }).click();
 await page.waitForTimeout(1000);
-// Click the ChevronDown icon to expand the case
-await page.locator('.rounded-xl.overflow-hidden button svg').first().click();
-await page.waitForTimeout(500);
-// Wait for the Body (JSON) label in the expanded case
-await page.waitForSelector('text=Body (JSON)');
+await page.getByRole('tab', { name: 'Response', exact: true }).click();
+await page.getByLabel('Response body (JSON)', { exact: true }).waitFor();
 await page.waitForTimeout(500);
 await screenshot('case-editor.png');
 

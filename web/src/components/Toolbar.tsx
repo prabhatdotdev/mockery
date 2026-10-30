@@ -5,74 +5,33 @@ import { useStore } from '../store/useStore'
 
 export default function Toolbar() {
   const importConfig = useStore((s) => s.importConfig)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const [importStatus, setImportStatus] = useState<'idle' | 'success' | 'error'>('idle')
-
+  const saving = useStore((s) => s.saving)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [message, setMessage] = useState('')
   const handleExport = async () => {
     try {
       const text = await exportYAML()
-      const blob = new Blob([text], { type: 'text/yaml' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'mockery.yaml'
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
-    } catch {
-      // silently ignore
-    }
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }))
+      const link = document.createElement('a')
+      link.href = url; link.download = 'mockery.yaml'; link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 0)
+      setMessage('Configuration exported.')
+    } catch { setMessage('Export failed. Please try again.') }
   }
-
-  const handleImportClick = () => {
-    fileInputRef.current?.click()
-  }
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    e.target.value = ''
-
-    try {
-      const text = await file.text()
-      await importConfig(text)
-      setImportStatus('success')
-      setTimeout(() => setImportStatus('idle'), 1500)
-    } catch {
-      setImportStatus('error')
-      setTimeout(() => setImportStatus('idle'), 1500)
-    }
-  }
-
-  const importBorderColor = importStatus === 'success' ? 'var(--accent)' : importStatus === 'error' ? 'var(--danger)' : 'var(--border)'
-  const importTextColor = importStatus === 'success' ? 'var(--accent)' : importStatus === 'error' ? 'var(--danger)' : 'var(--muted)'
-
   return (
-    <div className="px-4 py-2 shrink-0">
-      <button
-        onClick={handleExport}
-        className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border text-xs font-mono cursor-pointer transition-colors hover:opacity-80 mb-1"
-        style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-      >
-        <Download size={12} />
-        Export YAML
-      </button>
-      <button
-        onClick={handleImportClick}
-        className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border text-xs font-mono cursor-pointer transition-colors hover:opacity-80"
-        style={{ borderColor: importBorderColor, color: importTextColor }}
-      >
-        <Upload size={12} />
-        {importStatus === 'success' ? 'Imported' : importStatus === 'error' ? 'Failed' : 'Import YAML'}
-      </button>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".yaml,.yml"
-        onChange={handleFileChange}
-        className="hidden"
-      />
+    <div className="sidebar-tools">
+      <button onClick={() => fileInput.current?.click()} disabled={saving > 0}><Upload size={20} />Import YAML</button>
+      <button onClick={handleExport} disabled={saving > 0}><Download size={20} />Export YAML</button>
+      <input ref={fileInput} type="file" accept=".yaml,.yml" hidden aria-label="Import YAML file" onChange={async (event) => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (!file) return
+        try {
+          const ok = await importConfig(await file.text())
+          setMessage(ok ? 'Configuration imported.' : 'Import failed. Check the configuration.')
+        } catch { setMessage('Could not read the selected file.') }
+      }} />
+      {message && <p className="toolbar-message" role="status">{message}</p>}
     </div>
   )
 }

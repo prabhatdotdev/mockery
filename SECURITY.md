@@ -36,6 +36,8 @@ We aim to resolve critical vulnerabilities within 30 days of reporting.
 
 ## Security Best Practices for Users
 
+The UI management listener binds to `127.0.0.1`. Its API rejects non-loopback Host headers and browser origins outside the UI port and the fixed local Vite development port (5173). Local command-line processes remain trusted and can use the API without browser headers. Mock endpoint CORS remains independently configurable.
+
 - Run mockery on `localhost` or behind a firewall for local development only.
 - Do not expose the `mockery ui` port to the public internet in production.
 - Use strong, unique auth tokens if you enable the auth feature.

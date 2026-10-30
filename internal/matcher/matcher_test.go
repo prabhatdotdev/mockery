@@ -2,12 +2,29 @@ package matcher
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/prabhatdotdev/mockery/internal/config"
 )
+
+func TestFindCase_BodyPathsAndFallbackReuse(t *testing.T) {
+	for _, path := range []string{"user.role", "$.user.role"} {
+		t.Run(path, func(t *testing.T) {
+			ep := config.Endpoint{Cases: []config.Case{
+				{ID: "miss", Priority: 1, Match: config.Match{Body: map[string]string{path: "^guest$"}}},
+				{ID: "match", Priority: 2, Match: config.Match{Body: map[string]string{path: "^admin$"}}},
+			}}
+			r := httptest.NewRequest("POST", "/users", strings.NewReader(`{"user":{"role":"admin"}}`))
+			c, ok := FindCase(r, ep, config.Auth{})
+			if !ok || c.ID != "match" {
+				t.Fatal("canonical/legacy path or body reuse failed")
+			}
+		})
+	}
+}
 
 func TestFindCase_EmptyMatchAlwaysMatches(t *testing.T) {
 	endpoint := config.Endpoint{
@@ -55,9 +72,9 @@ func TestFindCase_AuthMatch(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer admin-secret-token")
 
 	auth := config.Auth{
-		Header:  "Authorization",
-		Scheme:  "Bearer",
-		Tokens:  []config.AuthToken{{Value: "admin-secret-token", Label: "admin"}},
+		Header: "Authorization",
+		Scheme: "Bearer",
+		Tokens: []config.AuthToken{{Value: "admin-secret-token", Label: "admin"}},
 	}
 
 	c, ok := FindCase(req, endpoint, auth)

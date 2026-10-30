@@ -4,16 +4,17 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
 	"github.com/prabhatdotdev/mockery/internal/config"
 	"github.com/prabhatdotdev/mockery/internal/logger"
 	"github.com/prabhatdotdev/mockery/internal/server"
+	"github.com/spf13/cobra"
 )
 
 func serveCmd() *cobra.Command {
@@ -29,20 +30,27 @@ func serveCmd() *cobra.Command {
 				return fmt.Errorf("load config: %w", err)
 			}
 
-			if portFlag > 0 {
+			if cmd.Flags().Changed("port") {
 				cfg.Server.Port = portFlag
 			}
 
-			handler := server.NewMockRouter(cfg, logger.NewLogger())
+			handler, err := server.NewMockRouter(cfg, logger.NewLogger())
+			if err != nil {
+				return fmt.Errorf("validate config: %w", err)
+			}
 			addr := fmt.Sprintf(":%d", cfg.Server.Port)
 			srv := &http.Server{
 				Addr:    addr,
 				Handler: handler,
 			}
 
+			listener, err := net.Listen("tcp", addr)
+			if err != nil {
+				return fmt.Errorf("listen: %w", err)
+			}
 			go func() {
 				log.Printf("mockery serving on %s", addr)
-				if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 					log.Fatalf("server error: %v", err)
 				}
 			}()

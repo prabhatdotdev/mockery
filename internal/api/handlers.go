@@ -2,8 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"gopkg.in/yaml.v3"
@@ -12,6 +15,8 @@ import (
 	"github.com/prabhatdotdev/mockery/internal/server"
 )
 
+var cfgMu sync.RWMutex
+var errEndpointNotFound = errors.New("endpoint not found")
 var cfg = &config.Config{
 	Version: "0.1.0",
 	Server: config.Server{
@@ -37,10 +42,46 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func SetConfig(c *config.Config) { cfg = c }
+func SetConfig(c *config.Config) error {
+	if err := config.Validate(c); err != nil {
+		return err
+	}
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	cfg = config.Clone(c)
+	return nil
+}
+
+func currentConfig() *config.Config {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	return config.Clone(cfg)
+}
+
+func changeConfig(change func(*config.Config) error) error {
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	next := config.Clone(cfg)
+	if err := change(next); err != nil {
+		return err
+	}
+	if err := config.Validate(next); err != nil {
+		return err
+	}
+	cfg = next
+	return nil
+}
+
+func configError(w http.ResponseWriter, err error) {
+	status := http.StatusBadRequest
+	if errors.Is(err, errEndpointNotFound) {
+		status = http.StatusNotFound
+	}
+	writeError(w, status, err.Error())
+}
 
 func getConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, cfg)
+	writeJSON(w, http.StatusOK, currentConfig())
 }
 
 func updateServer(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +90,10 @@ func updateServer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	cfg.Server = s
+	if err := changeConfig(func(c *config.Config) error { c.Server = s; return nil }); err != nil {
+		configError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, s)
 }
 
@@ -59,12 +103,15 @@ func updateAuth(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	cfg.Auth = a
+	if err := changeConfig(func(c *config.Config) error { c.Auth = a; return nil }); err != nil {
+		configError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, a)
 }
 
 func listEndpoints(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, cfg.Endpoints)
+	writeJSON(w, http.StatusOK, currentConfig().Endpoints)
 }
 
 func createEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +120,10 @@ func createEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	cfg.Endpoints = append(cfg.Endpoints, ep)
+	if err := changeConfig(func(c *config.Config) error { c.Endpoints = append(c.Endpoints, ep); return nil }); err != nil {
+		configError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, ep)
 }
 
@@ -84,31 +134,44 @@ func updateEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	for i := range cfg.Endpoints {
-		if cfg.Endpoints[i].ID == id {
-			cfg.Endpoints[i] = ep
-			writeJSON(w, http.StatusOK, ep)
-			return
+	if err := changeConfig(func(c *config.Config) error {
+		if ep.ID != id {
+			return fmt.Errorf("endpoint id cannot be changed")
 		}
+		for i := range c.Endpoints {
+			if c.Endpoints[i].ID == id {
+				c.Endpoints[i] = ep
+				return nil
+			}
+		}
+		return errEndpointNotFound
+	}); err != nil {
+		configError(w, err)
+		return
 	}
-	writeError(w, http.StatusNotFound, "endpoint not found")
+	writeJSON(w, http.StatusOK, ep)
 }
 
 func deleteEndpoint(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	for i := range cfg.Endpoints {
-		if cfg.Endpoints[i].ID == id {
-			cfg.Endpoints = append(cfg.Endpoints[:i], cfg.Endpoints[i+1:]...)
-			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-			return
+	if err := changeConfig(func(c *config.Config) error {
+		for i := range c.Endpoints {
+			if c.Endpoints[i].ID == id {
+				c.Endpoints = append(c.Endpoints[:i], c.Endpoints[i+1:]...)
+				return nil
+			}
 		}
+		return errEndpointNotFound
+	}); err != nil {
+		configError(w, err)
+		return
 	}
-	writeError(w, http.StatusNotFound, "endpoint not found")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func startServer(mgr *server.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := mgr.Start(cfg); err != nil {
+		if err := mgr.Start(currentConfig()); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -128,15 +191,12 @@ func stopServer(mgr *server.Manager) http.HandlerFunc {
 
 func serverStatus(mgr *server.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"running": mgr.IsRunning(),
-			"port":    cfg.Server.Port,
-		})
+		writeJSON(w, http.StatusOK, mgr.Status(currentConfig()))
 	}
 }
 
 func exportYAML(w http.ResponseWriter, r *http.Request) {
-	data, err := config.Marshal(cfg)
+	data, err := config.Marshal(currentConfig())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "marshal failed")
 		return
@@ -161,13 +221,12 @@ func importYAML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := config.Validate(&newCfg); err != nil {
+	if err := SetConfig(&newCfg); err != nil {
 		writeError(w, http.StatusBadRequest, "validation failed: "+err.Error())
 		return
 	}
 
-	*cfg = newCfg
-	writeJSON(w, http.StatusOK, cfg)
+	writeJSON(w, http.StatusOK, currentConfig())
 }
 
 func getLogs(mgr *server.Manager) http.HandlerFunc {

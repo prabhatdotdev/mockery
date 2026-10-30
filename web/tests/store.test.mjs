@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { createServer } from 'vite'
+
+let vite, store
+const realFetch = globalThis.fetch
+const fixture = {
+  version: '0.1.0',
+  server: { port: 8080, prefix: '/api', cors: { enabled: true, origins: ['*'] }, latency: { min: 0, max: 0 } },
+  auth: { enabled: false, header: 'Authorization', scheme: 'Bearer', tokens: [] },
+  endpoints: [{ id: 'users', method: 'GET', path: '/users', description: '', cases: [{ id: 'ok', name: 'Success', priority: 1, match: {}, response: { status: 200, body: {} } }] }],
+}
+const ok = (body = {}) => new Response(JSON.stringify(body), { status: 200 })
+before(async () => {
+  vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, ws: false }, appType: 'custom' })
+  const module = await vite.ssrLoadModule('/src/store/useStore.ts')
+  store = module.useStore
+})
+after(async () => { globalThis.fetch = realFetch; await vite?.close() })
+
+test('autosaves keep optimistic text and persist edits in typing order', async () => {
+  store.setState({ config: structuredClone(fixture), error: null })
+  const writes = []
+  let release, firstStarted
+  const firstSeen = new Promise((resolve) => { firstStarted = resolve })
+  const held = new Promise((resolve) => { release = resolve })
+  globalThis.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body)
+    writes.push(body.description)
+    if (body.description === 'first') { firstStarted(); await held }
+    return ok(body)
+  }
+  const endpoint = fixture.endpoints[0]
+  const first = store.getState().editEndpoint('users', { ...endpoint, description: 'first' })
+  await firstSeen
+  const second = store.getState().editEndpoint('users', { ...endpoint, description: 'second' })
+  assert.equal(store.getState().config.endpoints[0].description, 'second')
+  assert.deepEqual(writes, ['first'], 'the second request must wait for the first')
+  release()
+  await Promise.all([first, second])
+  assert.deepEqual(writes, ['first', 'second'])
+  assert.equal(store.getState().config.endpoints[0].description, 'second')
+  assert.equal(store.getState().saving, 0)
+})
+
+test('failed saves stay visible and do not block later writes', async () => {
+  globalThis.fetch = async () => new Response('validation failed', { status: 400 })
+  await store.getState().setServer(fixture.server)
+  assert.match(store.getState().error, /Could not save changes.*400/)
+  assert.equal(store.getState().saving, 0)
+  let saved = false
+  globalThis.fetch = async () => { saved = true; return ok() }
+  await store.getState().setServer({ ...fixture.server, port: 9090 })
+  assert.equal(saved, true)
+  assert.equal(store.getState().config.server.port, 9090)
+})
+
+test('import replaces editor state even when endpoint IDs are reused', async () => {
+  const revision = store.getState().revision
+  globalThis.fetch = async () => ok(fixture)
+  assert.equal(await store.getState().importConfig('version: 0.1.0'), true)
+  assert.equal(store.getState().selectedEndpointId, 'users')
+  assert.equal(store.getState().revision, revision + 1)
+  assert.equal(store.getState().error, null)
+  store.getState().setView('server')
+  store.getState().selectEndpoint('users')
+  assert.equal(store.getState().view, 'endpoints')
+})
+
+test('running edits show pending changes and restart activates the saved port', async () => {
+  store.setState({ config: structuredClone(fixture), status: { running: true, port: 8080, pendingChanges: false }, error: null })
+  let running = true
+  let activePort = 8080
+  const calls = []
+  globalThis.fetch = async (url, options) => {
+    calls.push(url)
+    if (url === '/api/server/stop') running = false
+    if (url === '/api/server/start') { running = true; activePort = 9090 }
+    if (url === '/api/server/status') return ok({ running, port: activePort, pendingChanges: activePort !== 9090 })
+    return ok(options?.body ? JSON.parse(options.body) : {})
+  }
+  await store.getState().setServer({ ...fixture.server, port: 9090 })
+  assert.equal(store.getState().status.port, 8080, 'keep displaying the active port')
+  assert.equal(store.getState().status.pendingChanges, true)
+  store.setState({ error: 'An earlier startup failed.' })
+  await store.getState().restartMockServer()
+  assert.equal(store.getState().status.port, 9090)
+  assert.equal(store.getState().status.pendingChanges, false)
+  assert.equal(store.getState().error, null)
+  assert.ok(calls.indexOf('/api/config/server') < calls.indexOf('/api/server/stop'))
+  assert.ok(calls.indexOf('/api/server/stop') < calls.indexOf('/api/server/start'))
+})
+
+test('an older status poll cannot overwrite a completed lifecycle action', async () => {
+  store.setState({ status: { running: true, port: 8080, pendingChanges: true } })
+  let release, notify
+  const held = new Promise((resolve) => { release = resolve })
+  const started = new Promise((resolve) => { notify = resolve })
+  let firstStatus = true
+  let running = true
+  globalThis.fetch = async (url) => {
+    if (url === '/api/server/status' && firstStatus) { firstStatus = false; notify(); await held; return ok({ running: false, port: 8080, pendingChanges: false }) }
+    if (url === '/api/server/stop') running = false
+    if (url === '/api/server/start') running = true
+    return ok({ running, port: 9090, pendingChanges: false })
+  }
+  const poll = store.getState().refreshStatus()
+  await started
+  await store.getState().restartMockServer()
+  release()
+  await poll
+  assert.equal(store.getState().status.running, true)
+  assert.equal(store.getState().status.port, 9090)
+})
+
+test('rejected optimistic edits block activation until that configuration is saved', async () => {
+  store.setState({ config: structuredClone(fixture), status: { running: true, port: 8080, pendingChanges: false }, error: null, saveErrors: {} })
+  const calls = []
+  globalThis.fetch = async (url) => { calls.push(url); return new Response('cases must not be empty', { status: 400 }) }
+  await store.getState().editEndpoint('users', { ...fixture.endpoints[0], cases: [] })
+  store.getState().clearError()
+  await store.getState().restartMockServer()
+  assert.equal(calls.includes('/api/server/stop'), false, 'do not stop a working server for rejected edits')
+  assert.equal(calls.includes('/api/server/start'), false)
+  assert.match(store.getState().error, /unsaved changes/)
+  globalThis.fetch = async () => ok()
+  await store.getState().setServer(fixture.server)
+  assert.ok(store.getState().saveErrors['endpoint:users'], 'saving a different section must not hide the rejected endpoint')
+  await store.getState().editEndpoint('users', fixture.endpoints[0])
+  assert.deepEqual(store.getState().saveErrors, {})
+  assert.equal(store.getState().error, null)
+})

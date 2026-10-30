@@ -1,95 +1,44 @@
-import { X } from 'lucide-react'
+import { useId, useState } from 'react'
+import { Plus, X } from 'lucide-react'
 
-interface KeyValueBuilderProps {
+interface Props {
   label: string
   value: Record<string, string>
-  onChange: (v: Record<string, string>) => void
+  onChange: (value: Record<string, string>) => void
   keyPlaceholder?: string
   valuePlaceholder?: string
+  addLabel?: string
+  emptyText?: string
 }
+interface Row { id: string; name: string; value: string }
 
-export default function KeyValueBuilder({
-  label,
-  value,
-  onChange,
-  keyPlaceholder = 'key',
-  valuePlaceholder = 'value',
-}: KeyValueBuilderProps) {
-  const entries = Object.entries(value)
-
-  const updateEntry = (oldKey: string, newKey: string, newValue: string) => {
-    const next: Record<string, string> = {}
-    for (const [k, v] of Object.entries(value)) {
-      if (k === oldKey) {
-        next[newKey] = newValue
-      } else {
-        next[k] = v
-      }
+export default function KeyValueBuilder({ label, value, onChange, keyPlaceholder = 'Name', valuePlaceholder = 'Value', addLabel = 'Add rule', emptyText }: Props) {
+  const labelId = useId()
+  const [rows, setRows] = useState<Row[]>(() => Object.entries(value).map(([name, val]) => ({ id: crypto.randomUUID(), name, value: val })))
+  const [error, setError] = useState('')
+  const publish = (next: Row[]) => {
+    setRows(next)
+    const named = next.filter((row) => row.name.trim() !== '')
+    if (new Set(named.map((row) => row.name)).size !== named.length) {
+      setError('Each name must be unique.')
+      return
     }
-    onChange(next)
+    setError('')
+    onChange(Object.fromEntries(named.map((row) => [row.name, row.value])))
   }
-
-  const removeEntry = (key: string) => {
-    const next: Record<string, string> = {}
-    for (const [k, v] of Object.entries(value)) {
-      if (k !== key) next[k] = v
-    }
-    onChange(next)
-  }
-
-  const addEntry = () => {
-    onChange({ ...value, '': '' })
-  }
-
-  const inputStyle: React.CSSProperties = {
-    background: 'var(--bg)',
-    border: '1px solid var(--border)',
-    color: 'var(--text)',
-  }
-
   return (
-    <div className="mb-3">
-      <div className="text-xs mb-1.5" style={{ color: 'var(--muted)' }}>
-        {label}
-      </div>
-      {entries.map(([k, v], i) => (
-        <div key={`${k}-${i}`} className="flex items-center gap-2 mb-2">
-          <input
-            type="text"
-            placeholder={keyPlaceholder}
-            value={k}
-            onChange={(e) => updateEntry(k, e.target.value, v)}
-            className="flex-1 rounded px-2.5 py-1.5 text-xs focus:outline-none"
-            style={inputStyle}
-            onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-            onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
-          />
-          <input
-            type="text"
-            placeholder={valuePlaceholder}
-            value={v}
-            onChange={(e) => updateEntry(k, k, e.target.value)}
-            className="flex-1 rounded px-2.5 py-1.5 text-xs focus:outline-none"
-            style={inputStyle}
-            onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-            onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
-          />
-          <button
-            onClick={() => removeEntry(k)}
-            className="p-1.5 rounded border text-xs cursor-pointer transition-colors hover:opacity-80 shrink-0"
-            style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
-          >
-            <X size={12} />
-          </button>
+    <div className="kv-builder" role="group" aria-labelledby={labelId}>
+      <span id={labelId} className="field-label">{label}</span>
+      {rows.length === 0 && emptyText && <p className="help-text">{emptyText}</p>}
+      {rows.map((row, index) => (
+        <div className="kv-row" key={row.id}>
+          <input aria-label={`${label} name ${index + 1}`} placeholder={keyPlaceholder} value={row.name} onChange={(e) => publish(rows.map((r) => r.id === row.id ? { ...r, name: e.target.value } : r))} />
+          <input aria-label={`${label} value ${index + 1}`} placeholder={valuePlaceholder} value={row.value} onChange={(e) => publish(rows.map((r) => r.id === row.id ? { ...r, value: e.target.value } : r))} />
+          <button className="icon-button" aria-label={`Remove ${label.toLowerCase()} row ${index + 1}`} onClick={() => publish(rows.filter((r) => r.id !== row.id))}><X size={17} /></button>
         </div>
       ))}
-      <button
-        onClick={addEntry}
-        className="px-2.5 py-1.5 rounded border text-[11px] font-medium cursor-pointer transition-colors hover:opacity-80"
-        style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
-      >
-        + Add Row
-      </button>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <button className="btn-link" onClick={() => setRows([...rows, { id: crypto.randomUUID(), name: '', value: '' }])}><Plus size={16} />{addLabel}</button>
     </div>
   )
 }

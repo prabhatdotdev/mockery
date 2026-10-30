@@ -74,7 +74,7 @@ Launch the browser-based configuration UI and mock server manager.
 ./mockery ui
 ```
 
-Then open `http://localhost:4000` in your browser.
+Then open `http://127.0.0.1:4000` in your browser. The management listener binds only to loopback. Management requests accept the UI’s local origin and the local Vite development origin on port 5173; other browser origins and non-loopback Host headers are rejected.
 
 **Workflow:**
 1. Set the server port and API prefix
@@ -83,6 +83,8 @@ Then open `http://localhost:4000` in your browser.
 4. Click **Start Server** to run the mock API
 5. Test with `curl` or your frontend app
 6. Export YAML to save your configuration
+
+Edits are saved as a draft. A running mock API keeps its current configuration until you click **Restart server**; the UI marks saved changes as pending and continues to display the active port.
 
 ![Config Panel](docs/screenshots/config-panel.png)
 ![Endpoint Editor](docs/screenshots/endpoint-editor.png)
@@ -179,7 +181,7 @@ endpoints:
         match:
           auth: admin
           body:                     # gjson path -> regex match on JSON body
-            '$.role': "admin"
+            'role': "admin"
         response:
           status: 201
           headers:
@@ -199,7 +201,9 @@ endpoints:
 | auth    | token label          | `admin`                | matches `Auth.Tokens[].label`              |
 | query   | key: regex           | `role: "^admin$"`      | URL query param                            |
 | headers | key: regex           | `X-Trace: ".*"`       | request header                             |
-| body    | gjson path: regex    | `$.user.role: "admin"`| JSON body, uses [tidwall/gjson](https://github.com/tidwall/gjson) paths |
+| body    | gjson path: regex    | `user.role: "admin"`| JSON body, uses [tidwall/gjson](https://github.com/tidwall/gjson) paths |
+
+Body paths use GJSON syntax, such as `role` or `user.role`. A legacy `$.` prefix is also accepted on these paths for compatibility.
 
 Cases are evaluated in ascending priority order. The first matching case wins. Use an empty `match: {}` with a high priority number as a catch-all fallback.
 

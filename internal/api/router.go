@@ -5,16 +5,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/go-chi/cors"
 
 	"github.com/prabhatdotdev/mockery/internal/server"
 )
 
-func NewAPIRouter(mgr *server.Manager) http.Handler {
+func NewAPIRouter(mgr *server.Manager, port int) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Logger)
-	r.Use(cors.AllowAll().Handler)
+	r.Use(managementAccess(port))
 
 	r.Get("/api/config", getConfig)
 	r.Put("/api/config/server", updateServer)

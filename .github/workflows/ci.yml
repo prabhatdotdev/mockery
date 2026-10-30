@@ -31,6 +31,9 @@ jobs:
       - name: Build frontend
         run: cd web && npm run build
 
+      - name: Check frontend
+        run: cd web && npm run lint && npm test
+
       - name: Copy frontend assets
         run: |
           rm -rf internal/web/dist
@@ -41,4 +44,4 @@ jobs:
         run: go build ./...
 
       - name: Test
-        run: go test ./... -v -timeout 30s
+        run: go test -race ./... -v -timeout 60s

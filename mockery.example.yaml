@@ -65,7 +65,7 @@ endpoints:
         match:
           auth: admin
           body:
-            '$.role': "admin"
+            'role': "admin"
         response:
           status: 201
           headers:

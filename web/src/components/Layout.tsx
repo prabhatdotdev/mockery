@@ -1,106 +1,72 @@
-import { useStore } from '../store/useStore'
-import ConfigPanel from './ConfigPanel'
+import { Circle, Info, List, LockKeyhole, Settings, ScrollText, X } from 'lucide-react'
+import { useStore, type View } from '../store/useStore'
+import ServerConfig from './ServerConfig'
+import AuthConfig from './AuthConfig'
 import EndpointList from './EndpointList'
 import EndpointEditor from './EndpointEditor'
 import Toolbar from './Toolbar'
 import LogPanel from './LogPanel'
 
-function StatusPill() {
+const navigation = [
+  { id: 'endpoints', label: 'Endpoints', icon: List },
+  { id: 'server', label: 'Server settings', icon: Settings },
+  { id: 'auth', label: 'Authentication', icon: LockKeyhole },
+  { id: 'logs', label: 'Request logs', icon: ScrollText },
+] as const
+
+export default function Layout() {
+  const view = useStore((s) => s.view)
+  const setView = useStore((s) => s.setView)
   const status = useStore((s) => s.status)
+  const busy = useStore((s) => s.busy)
+  const loading = useStore((s) => s.loading)
+  const error = useStore((s) => s.error)
+  const unsaved = useStore((s) => Object.keys(s.saveErrors).length > 0)
+  const clearError = useStore((s) => s.clearError)
+  const start = useStore((s) => s.startMockServer)
+  const stop = useStore((s) => s.stopMockServer)
+  const restart = useStore((s) => s.restartMockServer)
+  const refreshStatus = useStore((s) => s.refreshStatus)
   const running = status?.running ?? false
-  const port = status?.port ?? 0
-
-  return (
-    <div className="flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
-      <span
-        className="inline-block w-2 h-2 rounded-full"
-        style={{ background: running ? 'var(--accent)' : 'var(--muted)' }}
-      />
-      {running ? `Running :${port}` : 'Stopped'}
-    </div>
-  )
-}
-
-function StartStopButton() {
-  const status = useStore((s) => s.status)
-  const startMockServer = useStore((s) => s.startMockServer)
-  const stopMockServer = useStore((s) => s.stopMockServer)
-  const running = status?.running ?? false
-
-  if (running) {
-    return (
-      <button
-        onClick={stopMockServer}
-        className="px-3 py-1 rounded border text-xs font-medium cursor-pointer transition-colors hover:opacity-80"
-        style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
-      >
-        Stop
-      </button>
-    )
+  useEffect(() => {
+    const interval = setInterval(refreshStatus, 2000)
+    return () => clearInterval(interval)
+  }, [refreshStatus])
+  const content: Record<View, React.ReactNode> = {
+    endpoints: <EndpointEditor />, server: <ServerConfig />, auth: <AuthConfig />, logs: <LogPanel />,
   }
 
   return (
-    <button
-      onClick={startMockServer}
-      className="px-3 py-1 rounded border text-xs font-medium cursor-pointer transition-colors hover:opacity-80"
-      style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
-    >
-      Start
-    </button>
-  )
-}
-
-export default function Layout() {
-  const config = useStore((s) => s.config)
-  const selectedEndpointId = useStore((s) => s.selectedEndpointId)
-  const version = config?.version ?? ''
-
-  return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden" style={{ background: 'var(--bg)' }}>
-      {/* Top Bar */}
-      <div
-        className="h-12 flex items-center justify-between px-4 shrink-0"
-        style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}
-      >
-        <div className="flex items-center gap-2">
-          <span className="font-mono font-bold text-base" style={{ color: 'var(--accent)' }}>
-            mockery
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Workspace navigation">
+        <div className="wordmark">mockery</div>
+        <nav className="primary-nav" aria-label="Main navigation">
+          {navigation.map(({ id, label, icon: Icon }) => (
+            <button key={id} className={`nav-item${view === id ? ' active' : ''}`} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>
+              <Icon size={20} aria-hidden="true" />{label}
+            </button>
+          ))}
+        </nav>
+        <EndpointList />
+        <Toolbar />
+      </aside>
+      <div className="workspace">
+        <header className={`topbar${status?.pendingChanges ? ' has-pending' : ''}`}>
+          <span className={`server-status${running ? ' running' : ''}`} role="status">
+            <Circle size={11} aria-hidden="true" />{running ? `Running on :${status?.port}` : 'Stopped'}
           </span>
-          {version && (
-            <span className="text-xs" style={{ color: 'var(--muted)' }}>
-              {version}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          <StatusPill />
-          <StartStopButton />
-        </div>
-      </div>
-
-      {/* Main Area */}
-      <div className="flex-1 flex flex-row overflow-hidden">
-        {/* Sidebar */}
-        <div
-          className="w-[260px] flex flex-col overflow-hidden shrink-0"
-          style={{ background: 'var(--surface)', borderRight: '1px solid var(--border)' }}
-        >
-          <div className="flex-1 overflow-hidden flex flex-col">
-            <EndpointList />
-          </div>
-          <Toolbar />
-          <LogPanel />
-        </div>
-
-        {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-6" style={{ background: 'var(--bg)' }}>
-          {selectedEndpointId === null ? (
-            <ConfigPanel />
-          ) : (
-            <EndpointEditor />
-          )}
-        </div>
+          {running && status?.pendingChanges && <button className="btn btn-primary" disabled={busy || unsaved} onClick={restart}>Restart server</button>}
+          <button className={`btn${running ? '' : ' btn-primary'}`} disabled={busy || loading || (!running && unsaved)} onClick={running ? stop : start}>
+            {busy ? 'Please wait…' : running ? 'Stop server' : 'Start server'}
+          </button>
+        </header>
+        {error && <div className="app-notice" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={clearError}><X size={18} /></button></div>}
+        <main className="workspace-content">
+          {loading ? <div className="empty-state" role="status">Loading configuration…</div> : content[view]}
+          {!loading && (status?.pendingChanges || unsaved || view !== 'logs') && <p className={`restart-note${status?.pendingChanges || unsaved ? ' pending' : ''}`} role="status"><Info size={17} aria-hidden="true" />{unsaved ? 'Some changes are not saved. Correct the configuration errors before restarting.' : status?.pendingChanges ? 'Changes pending. Restart the server to apply the saved configuration.' : 'Restart the server to apply configuration changes.'}</p>}
+        </main>
       </div>
     </div>
   )
 }
+import { useEffect } from 'react'

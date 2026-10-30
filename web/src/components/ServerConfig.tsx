@@ -1,116 +1,45 @@
-import { useEffect, useState } from 'react'
 import { useStore } from '../store/useStore'
-import type { Server } from '../lib/api'
 
 export default function ServerConfig() {
   const server = useStore((s) => s.config?.server)
   const setServer = useStore((s) => s.setServer)
-
-  const [local, setLocal] = useState<Server | null>(null)
-
-  useEffect(() => {
-    if (server) setLocal(server)
-  }, [server])
-
-  const handleChange = (next: Server) => {
-    setLocal(next)
-    setServer(next)
-  }
-
-  if (!local) return null
-
+  if (!server) return null
   return (
-    <div className="mb-6">
-      <div className="font-mono text-xs uppercase tracking-wider mb-3" style={{ color: 'var(--muted)' }}>
-        Server
-      </div>
-      <div className="rounded-xl p-5 mb-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-        <div className="grid grid-cols-2 gap-4 mb-4">
-          <div>
-            <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>Port</label>
-            <input
-              type="number"
-              min={1}
-              max={65535}
-              value={local.port}
-              onChange={(e) => handleChange({ ...local, port: Number(e.target.value) })}
-              className="w-full rounded px-3 py-2 text-sm focus:outline-none"
-              style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}
-              onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-              onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
-            />
-          </div>
-          <div>
-            <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>Prefix</label>
-            <input
-              type="text"
-              value={local.prefix}
-              onChange={(e) => handleChange({ ...local, prefix: e.target.value })}
-              className="w-full rounded px-3 py-2 text-sm focus:outline-none"
-              style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}
-              onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-              onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
-            />
-          </div>
+    <div className="settings-page">
+      <div className="page-heading"><h1>Server settings</h1><p>Configure where your mock API runs and how it responds to requests.</p></div>
+      <section className="settings-section"><h2>Connection</h2>
+        <div className="settings-grid">
+          <label className="field"><span>Port</span><input type="number" min={1} max={65535} defaultValue={server.port} onBlur={(e) => {
+            if (e.currentTarget.reportValidity() && e.target.value) setServer({ ...useStore.getState().config!.server, port: Number(e.target.value) })
+          }} /><small className="help-text">The port your frontend will send requests to.</small></label>
+          <label className="field"><span>API prefix</span><input className="mono" value={server.prefix} placeholder="/api" onChange={(e) => setServer({ ...server, prefix: e.target.value })} /><small className="help-text">Prepended to every endpoint path.</small></label>
         </div>
-
-        <div className="mb-4">
-          <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--muted)' }}>
-            <input
-              type="checkbox"
-              checked={local.cors.enabled}
-              onChange={(e) => handleChange({ ...local, cors: { ...local.cors, enabled: e.target.checked } })}
-              className="cursor-pointer"
-            />
-            CORS Enabled
-          </label>
+      </section>
+      <section className="settings-section"><h2>Cross-origin requests</h2>
+        <div className="settings-grid">
+          <label className="checkbox-label full-width"><input type="checkbox" checked={server.cors.enabled} onChange={(e) => setServer({ ...server, cors: { ...server.cors, enabled: e.target.checked } })} />Enable CORS</label>
+          <label className="field full-width"><span>Allowed origins</span><input defaultValue={(server.cors.origins ?? []).join(', ')} placeholder="http://localhost:3000, http://localhost:5173" onBlur={(e) => {
+            const current = useStore.getState().config!.server
+            setServer({ ...current, cors: { ...current.cors, origins: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) } })
+          }} /><small className="help-text">Separate origins with commas. Use * to allow any origin.</small></label>
         </div>
-
-        <div className="mb-4">
-          <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>CORS Origins (comma-separated)</label>
-          <input
-            type="text"
-            value={local.cors.origins.join(', ')}
-            onChange={(e) => {
-              const origins = e.target.value.split(',').map((s) => s.trim()).filter(Boolean)
-              handleChange({ ...local, cors: { ...local.cors, origins } })
-            }}
-            className="w-full rounded px-3 py-2 text-sm focus:outline-none"
-            style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}
-            onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-            onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
-          />
+      </section>
+      <section className="settings-section"><h2>Default response latency</h2>
+        <div className="settings-grid">
+          <label className="field"><span>Minimum (ms)</span><input type="number" min={0} defaultValue={server.latency.min} onBlur={(e) => {
+            if (!e.currentTarget.reportValidity() || !e.target.value) return
+            const current = useStore.getState().config!.server
+            const min = Number(e.target.value)
+            setServer({ ...current, latency: { min, max: Math.max(min, current.latency.max) } })
+          }} /></label>
+          <label className="field"><span>Maximum (ms)</span><input type="number" min={server.latency.min} defaultValue={server.latency.max} key={server.latency.min} onBlur={(e) => {
+            if (!e.currentTarget.reportValidity() || !e.target.value) return
+            const current = useStore.getState().config!.server
+            setServer({ ...current, latency: { ...current.latency, max: Number(e.target.value) } })
+          }} /></label>
+          <p className="help-text full-width">A random delay within this range is applied to each response. Individual cases can override it.</p>
         </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>Latency Min (ms)</label>
-            <input
-              type="number"
-              min={0}
-              value={local.latency.min}
-              onChange={(e) => handleChange({ ...local, latency: { ...local.latency, min: Number(e.target.value) } })}
-              className="w-full rounded px-3 py-2 text-sm focus:outline-none"
-              style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}
-              onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-              onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
-            />
-          </div>
-          <div>
-            <label className="block text-xs mb-1" style={{ color: 'var(--muted)' }}>Latency Max (ms)</label>
-            <input
-              type="number"
-              min={0}
-              value={local.latency.max}
-              onChange={(e) => handleChange({ ...local, latency: { ...local.latency, max: Number(e.target.value) } })}
-              className="w-full rounded px-3 py-2 text-sm focus:outline-none"
-              style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}
-              onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--accent)')}
-              onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
-            />
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   )
 }

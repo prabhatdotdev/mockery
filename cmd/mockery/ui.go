@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/go-chi/cors"
 	"github.com/spf13/cobra"
 
 	"github.com/prabhatdotdev/mockery/internal/api"
@@ -32,6 +32,9 @@ func uiCmd() *cobra.Command {
 		Use:   "ui",
 		Short: "Start the mockery UI in your browser",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if portFlag < 1 || portFlag > 65535 {
+				return fmt.Errorf("UI port must be 1-65535")
+			}
 			mgr := server.NewManager()
 
 			if configFlag != "" {
@@ -39,16 +42,17 @@ func uiCmd() *cobra.Command {
 				if err != nil {
 					return fmt.Errorf("load config: %w", err)
 				}
-				api.SetConfig(cfg)
+				if err := api.SetConfig(cfg); err != nil {
+					return err
+				}
 			}
 
-			apiRouter := api.NewAPIRouter(mgr)
+			apiRouter := api.NewAPIRouter(mgr, portFlag)
 			spaHandler := web.SPAHandler()
 
 			r := chi.NewRouter()
 			r.Use(middleware.Recoverer)
 			r.Use(middleware.Logger)
-			r.Use(cors.AllowAll().Handler)
 
 			r.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -58,17 +62,21 @@ func uiCmd() *cobra.Command {
 				}
 			}))
 
-			addr := fmt.Sprintf(":%d", portFlag)
+			addr := net.JoinHostPort("127.0.0.1", fmt.Sprint(portFlag))
 			srv := &http.Server{
 				Addr:    addr,
 				Handler: r,
 			}
 
+			listener, err := net.Listen("tcp", addr)
+			if err != nil {
+				return fmt.Errorf("listen: %w", err)
+			}
 			go func() {
-				url := fmt.Sprintf("http://localhost%s", addr)
+				url := "http://" + addr
 				log.Printf("mockery UI running at %s", url)
 				openBrowser(url)
-				if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 					log.Fatalf("ui server error: %v", err)
 				}
 			}()
@@ -76,6 +84,9 @@ func uiCmd() *cobra.Command {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			<-ctx.Done()
+			if mgr.IsRunning() {
+				_ = mgr.Stop()
+			}
 
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()

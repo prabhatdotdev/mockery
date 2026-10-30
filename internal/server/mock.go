@@ -16,7 +16,11 @@ import (
 	"github.com/prabhatdotdev/mockery/internal/matcher"
 )
 
-func NewMockRouter(cfg *config.Config, log *logger.Logger) http.Handler {
+func NewMockRouter(cfg *config.Config, log *logger.Logger) (http.Handler, error) {
+	if err := config.Validate(cfg); err != nil {
+		return nil, err
+	}
+	cfg = config.Clone(cfg)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 
@@ -33,12 +37,12 @@ func NewMockRouter(cfg *config.Config, log *logger.Logger) http.Handler {
 		r.MethodFunc(ep.Method, route, makeHandler(ep, cfg, log))
 	}
 
-	return r
+	return r, nil
 }
 
 type responseRecorder struct {
 	http.ResponseWriter
-	status int
+	status  int
 	written bool
 }
 
@@ -84,8 +88,14 @@ func makeHandler(ep config.Endpoint, cfg *config.Config, log *logger.Logger) htt
 				latency = *c.Response.Latency
 			}
 			if latency.Max > 0 {
-				delay := latency.Min + rand.Intn(latency.Max-latency.Min+1)
-				time.Sleep(time.Duration(delay) * time.Millisecond)
+				delay := int64(latency.Min) + rand.Int63n(int64(latency.Max)-int64(latency.Min)+1)
+				timer := time.NewTimer(time.Duration(delay) * time.Millisecond)
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+				case <-r.Context().Done():
+					return
+				}
 			}
 
 			for k, v := range c.Response.Headers {

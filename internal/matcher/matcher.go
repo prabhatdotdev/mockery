@@ -52,6 +52,9 @@ func matchCase(r *http.Request, c *config.Case, auth config.Auth) bool {
 	}
 
 	if len(c.Match.Body) > 0 {
+		if r.Body == nil {
+			return false
+		}
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			return false
@@ -60,7 +63,8 @@ func matchCase(r *http.Request, c *config.Case, auth config.Auth) bool {
 
 		bodyStr := string(body)
 		for path, pattern := range c.Match.Body {
-			result := gjson.Get(bodyStr, path).String()
+			// Keep configs from earlier JSONPath examples working; GJSON is canonical.
+			result := gjson.Get(bodyStr, strings.TrimPrefix(path, "$.")).String()
 			if !matchPattern(result, pattern) {
 				return false
 			}

@@ -76,6 +76,13 @@ export interface LogEntry {
   reqHeaders: Record<string, string>
 }
 
+export interface ServerStatus {
+  running: boolean
+  port: number
+  pendingChanges: boolean
+  error?: string
+}
+
 async function fetchJSON<T>(url: string, opts?: RequestInit): Promise<T> {
   const res = await fetch(url, opts)
   if (!res.ok) {
@@ -141,8 +148,8 @@ export async function stopServer(): Promise<{ ok: boolean }> {
   return fetchJSON<{ ok: boolean }>('/api/server/stop', { method: 'POST' })
 }
 
-export async function getStatus(): Promise<{ running: boolean; port: number }> {
-  return fetchJSON<{ running: boolean; port: number }>('/api/server/status')
+export async function getStatus(): Promise<ServerStatus> {
+  return fetchJSON<ServerStatus>('/api/server/status')
 }
 
 export async function exportYAML(): Promise<string> {
