@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -129,7 +130,12 @@ func makeHandler(ep config.Endpoint, cfg *config.Config, log *logger.Logger) htt
 		reqHeaders := make(map[string]string)
 		for k, v := range r.Header {
 			if len(v) > 0 {
-				reqHeaders[k] = v[0]
+				value := v[0]
+				if strings.EqualFold(k, "Authorization") || strings.EqualFold(k, "Proxy-Authorization") ||
+					strings.EqualFold(k, "Cookie") || (cfg.Auth.Header != "" && strings.EqualFold(k, cfg.Auth.Header)) {
+					value = "[REDACTED]"
+				}
+				reqHeaders[k] = value
 			}
 		}
 
