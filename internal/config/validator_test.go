@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -69,6 +70,71 @@ func TestValidatePreservesParameterRoutesAndLatencyBounds(t *testing.T) {
 	c.Endpoints = nil
 	if err := Validate(c); err != nil {
 		t.Fatal("empty workspace should be valid:", err)
+	}
+}
+
+func TestValidationMessagesIdentifyLocationAndCorrection(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*Config)
+		want   []string
+	}{
+		{"port", func(c *Config) { c.Server.Port = 0 }, []string{"Server settings", "server.port", "1 to 65535", "8080"}},
+		{"prefix", func(c *Config) { c.Server.Prefix = "api" }, []string{"server.prefix", "start the prefix with /", "leave it empty"}},
+		{"minimum latency", func(c *Config) { c.Server.Latency.Min = -1 }, []string{"server.latency.min", "greater than or equal to 0"}},
+		{"maximum latency", func(c *Config) { c.Server.Latency = Latency{Min: 10, Max: 1} }, []string{"server.latency.max", "minimum (10 ms)"}},
+		{"endpoint ID", func(c *Config) { c.Endpoints[0].ID = "" }, []string{"Endpoint #1 (GET /users)", "ID (id)", "non-empty, unique endpoint ID"}},
+		{"method", func(c *Config) { c.Endpoints[0].Method = "get" }, []string{"Endpoint #1 (get /users)", "HTTP method", "uppercase"}},
+		{"path", func(c *Config) { c.Endpoints[0].Path = "users" }, []string{"Endpoint #1 (GET users)", "Endpoint path", "start the path with /"}},
+		{"route syntax", func(c *Config) { c.Endpoints[0].Path = "/users/{id" }, []string{"Endpoint #1 (GET /users/{id)", "Route (server.prefix + path)", "close route parameters like {id}"}},
+		{"no cases", func(c *Config) { c.Endpoints[0].Cases = nil }, []string{"Endpoint #1 (GET /users)", "Response cases", "Add case"}},
+		{"case ID", func(c *Config) { c.Endpoints[0].Cases[0].ID = "" }, []string{"case #1", "Case ID (id)", "non-empty ID"}},
+		{"status", func(c *Config) { c.Endpoints[0].Cases[0].Response.Status = 999 }, []string{"Endpoint #1 (GET /users)", `case #1 "Admin users"`, "response.status", "100 to 599", "received 999"}},
+		{"case latency", func(c *Config) { c.Endpoints[0].Cases[0].Response.Latency = &Latency{Min: 20, Max: 2} }, []string{`case #1 "Admin users"`, "response.latency.max", "minimum (20 ms)"}},
+		{"regex", func(c *Config) { c.Endpoints[0].Cases[0].Match.Query = map[string]string{"role": "["} }, []string{"Endpoint #1 (GET /users)", `case #1 "Admin users"`, `match.query["role"]`, "regular expression", "^admin$"}},
+		{"duplicate ID", func(c *Config) { ep := c.Endpoints[0]; ep.Path = "/other"; c.Endpoints = append(c.Endpoints, ep) }, []string{"Endpoint #2 (GET /other)", "already used by Endpoint #1 (GET /users)", "different ID"}},
+		{"duplicate route", func(c *Config) { ep := c.Endpoints[0]; ep.ID = "another"; c.Endpoints = append(c.Endpoints, ep) }, []string{"Endpoint #2 (GET /users)", "already used by Endpoint #1 (GET /users)", "change the method or path"}},
+		{"duplicate case", func(c *Config) { c.Endpoints[0].Cases = append(c.Endpoints[0].Cases, c.Endpoints[0].Cases[0]) }, []string{`case #2 "Admin users"`, "already used by case #1", "different ID"}},
+		{"alias route", func(c *Config) {
+			c.Endpoints[0].Path = "/users/{id}"
+			ep := c.Endpoints[0]
+			ep.ID = "other"
+			ep.Path = "/users/{name}"
+			c.Endpoints = append(c.Endpoints, ep)
+		}, []string{"Endpoint #2 (GET /users/{name})", "conflicts with Endpoint #1 (GET /users/{id})", "change a literal path segment", "renaming a parameter"}},
+		{"response body", func(c *Config) { c.Endpoints[0].Cases[0].Response.Body = map[any]any{1: "value"} }, []string{`case #1 "Admin users"`, "response.body", "JSON-compatible", "string keys"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := validConfig()
+			c.Endpoints[0].Cases[0].Name = "Admin users"
+			tt.mutate(c)
+			err := Validate(c)
+			if err == nil {
+				t.Fatal("invalid configuration accepted")
+			}
+			for _, part := range tt.want {
+				if !strings.Contains(err.Error(), part) {
+					t.Errorf("message %q is missing %q", err, part)
+				}
+			}
+		})
+	}
+}
+
+func TestRegexValidationReportsTheSameFieldUntilCorrected(t *testing.T) {
+	c := validConfig()
+	c.Endpoints[0].Cases[0].Match.Query = map[string]string{"z": "[", "a": "["}
+	c.Endpoints[0].Cases[0].Match.Headers = map[string]string{"X-Id": "["}
+	for i := 0; i < 20; i++ {
+		err := Validate(c)
+		if err == nil || !strings.Contains(err.Error(), `match.query["a"]`) {
+			t.Fatalf("expected the first query field, got %v", err)
+		}
+	}
+	c.Endpoints[0].Cases[0].Match.Query["a"] = "^admin$"
+	if err := Validate(c); err == nil || !strings.Contains(err.Error(), `match.query["z"]`) {
+		t.Fatalf("expected the next query field, got %v", err)
 	}
 }
 

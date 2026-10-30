@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { createServer } from 'vite'
 
-let vite, store, buildCurlRequest
+let vite, store, buildCurlRequest, api
 const realFetch = globalThis.fetch
 const fixture = {
   version: '0.1.0',
@@ -16,6 +16,7 @@ before(async () => {
   const module = await vite.ssrLoadModule('/src/store/useStore.ts')
   store = module.useStore
   ;({ buildCurlRequest } = await vite.ssrLoadModule('/src/lib/curl.ts'))
+  api = await vite.ssrLoadModule('/src/lib/api.ts')
 })
 after(async () => { globalThis.fetch = realFetch; await vite?.close() })
 
@@ -282,4 +283,28 @@ test('copyable requests use the configured port, prefix and method with safe she
   assert.equal(request, "curl -i --globoff --request 'GET' 'http://localhost:9090/custom//it'\\''s?name=$(whoami)&role=admin'")
   assert.match(buildCurlRequest({ ...endpoint, method: 'POST' }, server), /--header 'Content-Type: application\/json' --data '\{\}'$/)
   assert.match(buildCurlRequest({ ...endpoint, method: 'HEAD' }, server), /--head /)
+})
+
+test('API errors display the validation message without JSON or HTTP wrappers', async () => {
+  const message = 'Endpoint #1 (GET /users), case #1 "Admin users" — Status code (response.status): enter a whole number from 100 to 599'
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: message }), { status: 400 })
+  for (const action of [() => api.updateEndpoint('users', fixture.endpoints[0]), () => api.deleteEndpoint('users'), api.exportYAML, () => api.importYAML('invalid'), api.clearLogs]) {
+    await assert.rejects(action, { message })
+  }
+  store.setState({ config: structuredClone(fixture), error: null, saveErrors: {}, saveRetries: {} })
+  await store.getState().editEndpoint('users', { ...fixture.endpoints[0], cases: [{ ...fixture.endpoints[0].cases[0], response: { status: 999 } }] })
+  assert.equal(store.getState().error, `Could not save changes. ${message}`)
+  assert.equal(store.getState().config.endpoints[0].cases[0].response.status, 999, 'retain the draft for correction')
+  globalThis.fetch = async () => ok()
+  await store.getState().editEndpoint('users', fixture.endpoints[0])
+  assert.deepEqual(store.getState().saveErrors, {})
+})
+
+test('plain-text and empty error responses keep a useful HTTP fallback', async () => {
+  globalThis.fetch = async () => new Response('upstream unavailable', { status: 503 })
+  await assert.rejects(api.getConfig, { message: 'HTTP 503: upstream unavailable' })
+  globalThis.fetch = async () => new Response('', { status: 502 })
+  await assert.rejects(api.getConfig, { message: 'HTTP 502: Request failed. Please try again.' })
+  globalThis.fetch = async () => new Response('{"error":42}', { status: 400 })
+  await assert.rejects(api.getConfig, /HTTP 400/)
 })

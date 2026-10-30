@@ -42,6 +42,35 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
+func writeDecodeError(w http.ResponseWriter, scope string, err error) {
+	var fieldError *json.UnmarshalTypeError
+	if errors.As(err, &fieldError) {
+		expected := "a JSON object"
+		switch fieldError.Type.Kind().String() {
+		case "int":
+			expected = "a whole number"
+		case "bool":
+			expected = "true or false"
+		case "string":
+			expected = "text in double quotes"
+		case "slice":
+			expected = "a JSON array"
+		}
+		field := fieldError.Field
+		if field == "" {
+			field = "Request body"
+		}
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("%s — %s (byte %d): use %s instead of %s", scope, field, fieldError.Offset, expected, fieldError.Value))
+		return
+	}
+	var syntaxError *json.SyntaxError
+	if errors.As(err, &syntaxError) {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("%s — JSON at byte %d: check commas and matching braces, and use double quotes around keys and strings", scope, syntaxError.Offset))
+		return
+	}
+	writeError(w, http.StatusBadRequest, scope+" — Request body: provide a complete JSON object with double-quoted keys and matching braces")
+}
+
 func SetConfig(c *config.Config) error {
 	if err := config.Validate(c); err != nil {
 		return err
@@ -87,7 +116,7 @@ func getConfig(w http.ResponseWriter, r *http.Request) {
 func updateServer(w http.ResponseWriter, r *http.Request) {
 	var s config.Server
 	if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid body")
+		writeDecodeError(w, "Server settings", err)
 		return
 	}
 	if err := changeConfig(func(c *config.Config) error { c.Server = s; return nil }); err != nil {
@@ -100,7 +129,7 @@ func updateServer(w http.ResponseWriter, r *http.Request) {
 func updateAuth(w http.ResponseWriter, r *http.Request) {
 	var a config.Auth
 	if err := json.NewDecoder(r.Body).Decode(&a); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid body")
+		writeDecodeError(w, "Authentication", err)
 		return
 	}
 	if err := changeConfig(func(c *config.Config) error { c.Auth = a; return nil }); err != nil {
@@ -117,7 +146,7 @@ func listEndpoints(w http.ResponseWriter, r *http.Request) {
 func createEndpoint(w http.ResponseWriter, r *http.Request) {
 	var ep config.Endpoint
 	if err := json.NewDecoder(r.Body).Decode(&ep); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid body")
+		writeDecodeError(w, "Endpoint", err)
 		return
 	}
 	if err := changeConfig(func(c *config.Config) error { c.Endpoints = append(c.Endpoints, ep); return nil }); err != nil {
@@ -131,12 +160,12 @@ func updateEndpoint(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var ep config.Endpoint
 	if err := json.NewDecoder(r.Body).Decode(&ep); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid body")
+		writeDecodeError(w, fmt.Sprintf("Endpoint %q", id), err)
 		return
 	}
 	if err := changeConfig(func(c *config.Config) error {
 		if ep.ID != id {
-			return fmt.Errorf("endpoint id cannot be changed")
+			return fmt.Errorf("Endpoint %q — ID (id): the ID cannot be changed by editing an endpoint; keep id set to %q, or create a new endpoint", id, id)
 		}
 		for i := range c.Endpoints {
 			if c.Endpoints[i].ID == id {
@@ -210,19 +239,19 @@ func exportYAML(w http.ResponseWriter, r *http.Request) {
 func importYAML(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "read body failed")
+		writeError(w, http.StatusBadRequest, "YAML configuration: could not read the file contents; select the file again and retry the import")
 		return
 	}
 	defer r.Body.Close()
 
 	var newCfg config.Config
 	if err := yaml.Unmarshal(body, &newCfg); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid yaml: "+err.Error())
+		writeError(w, http.StatusBadRequest, "YAML configuration: "+err.Error()+". Check the indicated line's indentation and field types; use spaces instead of tabs")
 		return
 	}
 
 	if err := SetConfig(&newCfg); err != nil {
-		writeError(w, http.StatusBadRequest, "validation failed: "+err.Error())
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 

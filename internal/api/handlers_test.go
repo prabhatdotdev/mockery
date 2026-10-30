@@ -152,6 +152,81 @@ func TestInvalidEditsAreRejectedWithoutChangingConfig(t *testing.T) {
 	}
 }
 
+func TestValidationMessagesReachEditsAndImportsWithoutChangingSavedData(t *testing.T) {
+	h := setupAPI(t)
+	ep := endpoint("users")
+	ep.Cases[0].Name = "Admin users"
+	if w := request(h, "POST", "/api/endpoints", ep); w.Code != 201 {
+		t.Fatalf("setup failed: %s", w.Body)
+	}
+	ep.Cases[0].Response.Status = 999
+	check := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		var body struct {
+			Error string `json:"error"`
+		}
+		if w.Code != 400 || json.Unmarshal(w.Body.Bytes(), &body) != nil {
+			t.Fatalf("unexpected error response: %d %s", w.Code, w.Body)
+		}
+		for _, part := range []string{"Endpoint #1 (GET /users)", `case #1 "Admin users"`, "response.status", "100 to 599"} {
+			if !strings.Contains(body.Error, part) {
+				t.Errorf("message %q is missing %q", body.Error, part)
+			}
+		}
+		if currentConfig().Endpoints[0].Cases[0].Response.Status != 200 {
+			t.Fatal("rejected validation changed saved data")
+		}
+	}
+	check(request(h, "PUT", "/api/endpoints/users", ep))
+	bad := currentConfig()
+	bad.Endpoints[0] = ep
+	check(request(h, "POST", "/api/config/import", bad))
+
+	r := httptest.NewRequest("POST", "http://127.0.0.1:4000/api/config/import", strings.NewReader("server:\n  port: not-a-number\n"))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "line 2") || !strings.Contains(w.Body.String(), "field types") {
+		t.Fatalf("YAML error lacks a location and correction: %s", w.Body)
+	}
+}
+
+func TestMalformedJSONMessagesExplainTheFieldTypeOrSyntax(t *testing.T) {
+	h := setupAPI(t)
+	tests := []struct {
+		method, path, body string
+		want               []string
+	}{
+		{"PUT", "/api/config/server", `{"port":8080.5}`, []string{"Server settings", "port", "byte", "use a whole number"}},
+		{"PUT", "/api/config/auth", `{"enabled":"yes"}`, []string{"Authentication", "enabled", "use true or false"}},
+		{"PUT", "/api/config/auth", `{"tokens":{}}`, []string{"tokens", "use a JSON array"}},
+		{"POST", "/api/endpoints", `{"cases":[{"response":{"status":200.5}}]}`, []string{"Endpoint", "cases.response.status", "use a whole number"}},
+		{"PUT", "/api/endpoints/users", `{"path":123}`, []string{`Endpoint "users"`, "path", "use text in double quotes"}},
+		{"PUT", "/api/config/server", `{"port":8080,}`, []string{"JSON at byte", "check commas", "double quotes"}},
+		{"PUT", "/api/config/server", ``, []string{"Request body", "provide a complete JSON object"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path+tt.body, func(t *testing.T) {
+			r := httptest.NewRequest(tt.method, "http://127.0.0.1:4000"+tt.path, strings.NewReader(tt.body))
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			var body struct {
+				Error string `json:"error"`
+			}
+			if w.Code != 400 || json.Unmarshal(w.Body.Bytes(), &body) != nil {
+				t.Fatalf("unexpected error response: %d %s", w.Code, w.Body)
+			}
+			for _, part := range tt.want {
+				if !strings.Contains(body.Error, part) {
+					t.Errorf("message %q is missing %q", body.Error, part)
+				}
+			}
+			if strings.Contains(body.Error, "Go struct") {
+				t.Fatal("decoder internals leaked into user guidance")
+			}
+		})
+	}
+}
+
 func TestConcurrentConfigReadsAndWrites(t *testing.T) {
 	h := setupAPI(t)
 	var wg sync.WaitGroup

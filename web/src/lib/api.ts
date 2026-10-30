@@ -83,12 +83,18 @@ export interface ServerStatus {
   error?: string
 }
 
+async function responseError(res: globalThis.Response): Promise<Error> {
+  const text = (await res.text().catch(() => '')).trim()
+  try {
+    const body: unknown = JSON.parse(text)
+    if (typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string' && body.error.trim()) return new Error(body.error)
+  } catch { /* Proxies and unavailable servers may return plain text instead of JSON. */ }
+  return new Error(`HTTP ${res.status}: ${text || res.statusText || 'Request failed. Please try again.'}`)
+}
+
 async function fetchJSON<T>(url: string, opts?: RequestInit): Promise<T> {
   const res = await fetch(url, opts)
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(`HTTP ${res.status}: ${text}`)
-  }
+  if (!res.ok) throw await responseError(res)
   return res.json()
 }
 
@@ -134,10 +140,7 @@ export async function updateEndpoint(id: string, data: Endpoint): Promise<Endpoi
 
 export async function deleteEndpoint(id: string): Promise<void> {
   const res = await fetch(`/api/endpoints/${id}`, { method: 'DELETE' })
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(`HTTP ${res.status}: ${text}`)
-  }
+  if (!res.ok) throw await responseError(res)
 }
 
 export async function startServer(): Promise<{ ok: boolean }> {
@@ -154,10 +157,7 @@ export async function getStatus(): Promise<ServerStatus> {
 
 export async function exportYAML(): Promise<string> {
   const res = await fetch('/api/config/export')
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(`HTTP ${res.status}: ${text}`)
-  }
+  if (!res.ok) throw await responseError(res)
   return res.text()
 }
 
@@ -167,10 +167,7 @@ export async function importYAML(yamlText: string): Promise<Config> {
     headers: { 'Content-Type': 'text/yaml' },
     body: yamlText,
   })
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(`HTTP ${res.status}: ${text}`)
-  }
+  if (!res.ok) throw await responseError(res)
   return res.json()
 }
 
@@ -180,8 +177,5 @@ export async function getLogs(): Promise<LogEntry[]> {
 
 export async function clearLogs(): Promise<void> {
   const res = await fetch('/api/logs', { method: 'DELETE' })
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(`HTTP ${res.status}: ${text}`)
-  }
+  if (!res.ok) throw await responseError(res)
 }
